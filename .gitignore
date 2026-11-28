@@ -22,7 +22,3 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
-
-# Default ROMs stay local (copyrighted) - only public/roms/manifest.json is committed
-public/roms/*
-!public/roms/manifest.json
