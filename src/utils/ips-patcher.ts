@@ -17,7 +17,6 @@ export interface PatchResult {
 
 /** Apply an IPS patch to a ROM buffer */
 export function applyIpsPatch(romBuffer: ArrayBuffer, patchBuffer: ArrayBuffer): PatchResult {
-  const patch = new DataView(patchBuffer);
   const patchBytes = new Uint8Array(patchBuffer);
 
   // Verify PATCH header

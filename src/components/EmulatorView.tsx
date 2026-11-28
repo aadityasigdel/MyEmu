@@ -1,7 +1,7 @@
 import { useRef, useEffect, useState, useCallback } from 'react';
 import {
   Monitor, Smartphone, Grid3X3, ScanLine, Zap, Volume2, VolumeX,
-  Save, Play, Pause, SkipForward, Music
+  Music
 } from 'lucide-react';
 import { useAppStore } from '../store';
 import { HARDWARE_PROFILES } from '../data';
@@ -219,7 +219,7 @@ export function EmulatorView() {
   const gameRef = useRef(game);
   gameRef.current = game;
 
-  const { emulator, toggleSpeed, toggleMute, toggleLcdGrid, toggleScanlines, toggleBezel, setPlaying, activeHardware } = useAppStore();
+  const { emulator, toggleSpeed, toggleMute, toggleLcdGrid, toggleScanlines, toggleBezel, activeHardware } = useAppStore();
   const hw = HARDWARE_PROFILES.find((h) => h.id === activeHardware)!;
   const [musicOn, setMusicOn] = useState(false);
 

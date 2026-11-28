@@ -8,7 +8,7 @@ import type { RomHeader } from '../types';
 const ACCEPTED_EXTENSIONS = '.gba,.gb,.gbc,.nds,.3ds,.cci,.cia,.sav,.srm,.ips,.bps,.ups,.xdelta,.zip,.7z,.rar,.agb,.bin';
 
 export function RomLoaderView() {
-  const { setLoadedRom, loadedRom, setActiveTab, activeHardware } = useAppStore();
+  const { setLoadedRom, setActiveTab, activeHardware } = useAppStore();
   const [dragOver, setDragOver] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [header, setHeader] = useState<RomHeader | null>(null);

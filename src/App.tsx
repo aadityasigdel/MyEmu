@@ -1,4 +1,3 @@
-import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAppStore } from './store';
 import { Sidebar } from './components/Sidebar';
 import { EmulatorView } from './components/EmulatorView';

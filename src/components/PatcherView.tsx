@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { Wrench, Upload, Download, CheckCircle, AlertTriangle, Info } from 'lucide-react';
+import { Wrench, Download, CheckCircle, AlertTriangle, Info } from 'lucide-react';
 import { applyIpsPatch, downloadBuffer, PATCH_FORMAT_INFO } from '../utils/ips-patcher';
 import { formatFileSize } from '../utils/rom-parser';
 import { HARDWARE_PROFILES } from '../data';

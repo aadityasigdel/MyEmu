@@ -3,7 +3,7 @@ import {
 } from 'lucide-react';
 import { useAppStore } from '../store';
 import { HARDWARE_PROFILES } from '../data';
-import type { TabId, HardwareProfile } from '../types';
+import type { TabId } from '../types';
 
 const TABS: { id: TabId; label: string; icon: typeof Gamepad2 }[] = [
   { id: 'emulator', label: 'Emulator', icon: Gamepad2 },
