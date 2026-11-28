@@ -1,0 +1,10 @@
+{
+  "_note": "Default ROMs auto-imported on first launch. Put the files next to this manifest in public/roms/. ROM files are git-ignored; only this manifest is committed.",
+  "roms": [
+    {
+      "file": "Pokemon_FireRed_Arena__FireRed_Arena_v1_1_5_.gba",
+      "title": "Pokemon FireRed Arena v1.1.5",
+      "autoplay": true
+    }
+  ]
+}

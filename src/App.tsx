@@ -8,13 +8,25 @@ import { RomLoaderView } from './components/RomLoaderView';
 import { PatcherView } from './components/PatcherView';
 import { SaveManagerView } from './components/SaveManagerView';
 import { ReferenceView } from './components/ReferenceView';
+import { importDefaultRoms } from './utils/default-roms';
 
 export default function App() {
   const { activeTab, activeHardware, loadedRom, emulator, refreshLibrary } = useAppStore();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   useEffect(() => {
-    refreshLibrary();
+    let cancelled = false;
+    (async () => {
+      await refreshLibrary();
+      // Import default ROMs (public/roms/manifest.json) and auto-boot the first "autoplay" one.
+      const { autoplayId, imported } = await importDefaultRoms();
+      if (cancelled) return;
+      if (imported > 0) await refreshLibrary();
+      if (autoplayId && !useAppStore.getState().loadedRom) {
+        await useAppStore.getState().bootFromLibrary(autoplayId);
+      }
+    })();
+    return () => { cancelled = true; };
   }, [refreshLibrary]);
 
   const hw = HARDWARE_PROFILES.find((h) => h.id === activeHardware)!;
