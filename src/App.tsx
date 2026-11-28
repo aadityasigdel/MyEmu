@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Menu, Cpu } from 'lucide-react';
 import { useAppStore } from './store';
-import { HARDWARE_PROFILES, PRESET_GAMES } from './data';
+import { HARDWARE_PROFILES } from './data';
 import { Sidebar } from './components/Sidebar';
 import { EmulatorView } from './components/EmulatorView';
 import { RomLoaderView } from './components/RomLoaderView';
@@ -10,12 +10,15 @@ import { SaveManagerView } from './components/SaveManagerView';
 import { ReferenceView } from './components/ReferenceView';
 
 export default function App() {
-  const { activeTab, activeHardware, activePresetId, loadedRom, emulator } = useAppStore();
+  const { activeTab, activeHardware, loadedRom, emulator, refreshLibrary } = useAppStore();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
+  useEffect(() => {
+    refreshLibrary();
+  }, [refreshLibrary]);
+
   const hw = HARDWARE_PROFILES.find((h) => h.id === activeHardware)!;
-  const preset = PRESET_GAMES.find((g) => g.id === activePresetId) || PRESET_GAMES[0];
-  const currentTitle = loadedRom?.header?.title || loadedRom?.file.name || preset.shortTitle;
+  const currentTitle = loadedRom?.header?.title || loadedRom?.file.name || 'No ROM Loaded';
 
   return (
     <div className={`flex flex-col lg:flex-row h-dvh w-screen overflow-hidden bg-obsidian text-slate-100 ${emulator.tvMode ? 'tv-mode p-2 sm:p-4' : ''}`}>

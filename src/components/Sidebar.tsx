@@ -2,7 +2,7 @@ import {
   Gamepad2, FileSearch, Wrench, Save, BookOpen, Cpu, Disc, X
 } from 'lucide-react';
 import { useAppStore } from '../store';
-import { HARDWARE_PROFILES, PRESET_GAMES } from '../data';
+import { HARDWARE_PROFILES } from '../data';
 import type { TabId } from '../types';
 
 const TABS: { id: TabId; label: string; icon: typeof Gamepad2 }[] = [
@@ -21,11 +21,9 @@ interface SidebarProps {
 export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
   const {
     activeTab, setActiveTab, activeHardware, setActiveHardware,
-    activePresetId, selectPresetGame, saveSlots, loadedRom,
+    libraryRoms, bootFromLibrary, saveSlots, loadedRom,
   } = useAppStore();
 
-  const activePreset = PRESET_GAMES.find((g) => g.id === activePresetId) || PRESET_GAMES[0];
-  const popularPresets = PRESET_GAMES.filter((g) => g.popular);
   const hwInfo = HARDWARE_PROFILES.find((h) => h.id === activeHardware);
 
   const handleNav = (id: TabId) => {
@@ -113,47 +111,57 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
         })}
       </nav>
 
-      {/* Quick Launch Presets */}
+      {/* Persistent Quick Play Library */}
       <div className="flex-1 px-3 py-3 border-t border-slate-border overflow-y-auto">
-        <p className="text-[11px] font-medium text-slate-muted mb-2 px-1 flex items-center gap-1.5">
-          <Disc className="w-3.5 h-3.5" />
-          Quick Launch
+        <p className="text-[11px] font-medium text-slate-muted mb-2 px-1 flex items-center justify-between">
+          <span className="flex items-center gap-1.5">
+            <Disc className="w-3.5 h-3.5" />
+            Quick Play
+          </span>
+          <span className="font-mono text-[10px]">{libraryRoms.length}</span>
         </p>
-        <div className="space-y-1">
-          {popularPresets.map((g) => {
-            const isSelected = !loadedRom && g.id === activePresetId;
-            return (
-              <button
-                key={g.id}
-                onClick={() => {
-                  selectPresetGame(g.id);
-                  handleNav('emulator');
-                }}
-                className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors ${
-                  isSelected
-                    ? 'bg-slate-mid text-white'
-                    : 'text-slate-muted hover:text-white hover:bg-slate-mid/40'
-                }`}
-              >
-                <span className="text-xs font-medium truncate">{g.shortTitle}</span>
-                <span
-                  className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase shrink-0"
-                  style={{ backgroundColor: g.accentColor + '22', color: g.accentColor }}
+        {libraryRoms.length === 0 ? (
+          <p className="text-[11px] text-slate-muted/70 px-1 leading-relaxed">
+            Import your .gba, .gb, .gbc, or .nds ROMs in the Emulator to pin them here.
+          </p>
+        ) : (
+          <div className="space-y-1">
+            {libraryRoms.map((rom) => {
+              const isPlaying = loadedRom?.id === rom.id;
+              const hw = HARDWARE_PROFILES.find((h) => h.id === rom.hardware);
+              return (
+                <button
+                  key={rom.id}
+                  onClick={() => {
+                    bootFromLibrary(rom.id);
+                    onClose?.();
+                  }}
+                  className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-left transition-colors ${
+                    isPlaying
+                      ? 'bg-slate-mid text-white'
+                      : 'text-slate-muted hover:text-white hover:bg-slate-mid/40'
+                  }`}
                 >
-                  {g.hardware}
-                </span>
-              </button>
-            );
-          })}
-        </div>
+                  <span className="text-xs font-medium truncate pr-2">{rom.title}</span>
+                  <span
+                    className="text-[10px] font-mono px-1.5 py-0.5 rounded uppercase shrink-0"
+                    style={{ backgroundColor: (hw?.color || '#6366f1') + '22', color: hw?.color || '#6366f1' }}
+                  >
+                    {rom.hardware}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Footer Status */}
       <div className="px-3.5 py-3 border-t border-slate-border bg-obsidian/40">
         <div className="flex items-center gap-2 text-xs text-slate-muted">
-          <div className="w-2 h-2 rounded-full bg-emerald-accent animate-pulse-soft shrink-0" />
+          <div className={`w-2 h-2 rounded-full shrink-0 ${loadedRom ? 'bg-emerald-accent animate-pulse-soft' : 'bg-slate-border'}`} />
           <span className="truncate font-medium text-slate-200">
-            {loadedRom ? (loadedRom.header?.title || loadedRom.file.name) : activePreset.shortTitle}
+            {loadedRom ? (loadedRom.header?.title || loadedRom.file.name) : 'Ready for ROM'}
           </span>
           <span className="ml-auto font-mono text-[10px] text-slate-muted shrink-0">
             {hwInfo?.name}
@@ -165,16 +173,10 @@ export function Sidebar({ mobileOpen = false, onClose }: SidebarProps) {
 
   return (
     <>
-      {/* Desktop rail */}
       <div className="hidden lg:block h-full shrink-0">{sidebarContent}</div>
-
-      {/* Mobile slide-over */}
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex">
-          <div
-            className="fixed inset-0 bg-black/65 backdrop-blur-xs"
-            onClick={onClose}
-          />
+          <div className="fixed inset-0 bg-black/65 backdrop-blur-xs" onClick={onClose} />
           <div className="relative z-10 h-full">{sidebarContent}</div>
         </div>
       )}

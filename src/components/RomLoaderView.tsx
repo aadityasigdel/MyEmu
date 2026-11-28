@@ -33,7 +33,7 @@ function createSyntheticRom(kind: 'firered' | 'emerald' | 'platinum' | '3ds'): {
 }
 
 export function RomLoaderView() {
-  const { setLoadedRom, loadedRom, setActiveTab, activeHardware, setActiveHardware } = useAppStore();
+  const { setLoadedRom, loadedRom, setActiveTab, activeHardware, setActiveHardware, importRomToLibrary } = useAppStore();
   const [dragOver, setDragOver] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [header, setHeader] = useState<RomHeader | null>(null);
@@ -57,14 +57,19 @@ export function RomLoaderView() {
       }
 
       setHeader(parsed);
-      setLoadedRom({ file, buffer, header: parsed });
+      let id: string | undefined;
+      if (isWasmPlayableExtension(file.name) && file.size > 1024) {
+        const meta = await importRomToLibrary(file, buffer, parsed);
+        id = meta.id;
+      }
+      setLoadedRom({ id, file, buffer, header: parsed });
       if (parsed.hardware) setActiveHardware(parsed.hardware);
     } catch (e) {
       setError(`Failed to parse file: ${(e as Error).message}`);
     }
 
     setParsing(false);
-  }, [setLoadedRom]);
+  }, [setLoadedRom, setActiveHardware, importRomToLibrary]);
 
   const loadSample = useCallback((kind: 'firered' | 'emerald' | 'platinum' | '3ds') => {
     const { buffer, filename } = createSyntheticRom(kind);

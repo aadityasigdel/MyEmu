@@ -54,6 +54,7 @@ export interface RomHeader {
 }
 
 export interface LoadedRom {
+  id?: string;
   file: File;
   buffer: ArrayBuffer;
   header: RomHeader | null;

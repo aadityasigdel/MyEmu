@@ -1,22 +1,32 @@
 import { create } from 'zustand';
 import type {
   HardwareProfile, LoadedRom, SaveSlot, EmulatorState, TabId,
-  WasmSaveState, CheatCode,
+  WasmSaveState, CheatCode, RomHeader,
 } from './types';
-import { PRESET_GAMES } from './data';
+import {
+  listLibraryRoms, saveRomToLibrary, getLibraryRomFile,
+  deleteLibraryRom, getRomSram, type LibraryRomMeta,
+} from './utils/rom-library';
+import { parseRomHeader } from './utils/rom-parser';
 
 interface AppStore {
   // Navigation
   activeTab: TabId;
   setActiveTab: (tab: TabId) => void;
 
-  // Hardware & Active Preset
+  // Hardware
   activeHardware: HardwareProfile;
   setActiveHardware: (hw: HardwareProfile) => void;
-  activePresetId: string;
-  selectPresetGame: (presetId: string) => void;
 
-  // Real ROM & SRAM
+  // Persistent Library (IndexedDB)
+  libraryRoms: LibraryRomMeta[];
+  libraryLoaded: boolean;
+  refreshLibrary: () => Promise<void>;
+  importRomToLibrary: (file: File, buffer: ArrayBuffer, header: RomHeader | null) => Promise<LibraryRomMeta>;
+  bootFromLibrary: (id: string) => Promise<void>;
+  removeFromLibrary: (id: string) => Promise<void>;
+
+  // Active ROM & SRAM
   loadedRom: LoadedRom | null;
   setLoadedRom: (rom: LoadedRom | null) => void;
   pendingSram: File | null;
@@ -57,22 +67,52 @@ interface AppStore {
   setBaseRomFile: (f: File | null) => void;
 }
 
-export const useAppStore = create<AppStore>((set) => ({
+export const useAppStore = create<AppStore>((set, get) => ({
   activeTab: 'emulator',
   setActiveTab: (tab) => set({ activeTab: tab }),
 
   activeHardware: 'gba',
   setActiveHardware: (hw) => set({ activeHardware: hw }),
 
-  activePresetId: 'firered',
-  selectPresetGame: (presetId) => {
-    const preset = PRESET_GAMES.find((g) => g.id === presetId);
-    if (preset) {
-      set({
-        activePresetId: preset.id,
-        activeHardware: preset.hardware,
-      });
+  libraryRoms: [],
+  libraryLoaded: false,
+  refreshLibrary: async () => {
+    try {
+      const roms = await listLibraryRoms();
+      set({ libraryRoms: roms, libraryLoaded: true });
+    } catch {
+      set({ libraryLoaded: true });
     }
+  },
+  importRomToLibrary: async (file, buffer, header) => {
+    const meta = await saveRomToLibrary(file, buffer, header);
+    await get().refreshLibrary();
+    return meta;
+  },
+  bootFromLibrary: async (id) => {
+    const res = await getLibraryRomFile(id);
+    if (!res) return;
+    const header = parseRomHeader(res.record.buffer, res.record.fileName);
+    const savedSram = await getRomSram(id);
+    set({
+      activeHardware: res.record.hardware,
+      pendingSram: savedSram,
+      loadedRom: {
+        id,
+        file: res.file,
+        buffer: res.record.buffer,
+        header,
+      },
+      activeTab: 'emulator',
+    });
+    await get().refreshLibrary();
+  },
+  removeFromLibrary: async (id) => {
+    await deleteLibraryRom(id);
+    if (get().loadedRom?.id === id) {
+      set({ loadedRom: null });
+    }
+    await get().refreshLibrary();
   },
 
   loadedRom: null,
