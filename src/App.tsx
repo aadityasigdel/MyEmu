@@ -18,13 +18,10 @@ export default function App() {
     let cancelled = false;
     (async () => {
       await refreshLibrary();
-      // Import default ROMs (public/roms/manifest.json) and auto-boot the first "autoplay" one.
-      const { autoplayId, imported } = await importDefaultRoms();
+      // Import default ROMs (public/roms/manifest.json) into the library; the player picks when to start.
+      const { imported } = await importDefaultRoms();
       if (cancelled) return;
       if (imported > 0) await refreshLibrary();
-      if (autoplayId && !useAppStore.getState().loadedRom) {
-        await useAppStore.getState().bootFromLibrary(autoplayId);
-      }
     })();
     return () => { cancelled = true; };
   }, [refreshLibrary]);

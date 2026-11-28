@@ -1,10 +1,10 @@
 {
-  "_note": "Default ROMs auto-imported on first launch. Files live next to this manifest in public/roms/.",
+  "_note": "Default ROMs added to the library on first launch. Files live next to this manifest in public/roms/.",
   "roms": [
     {
       "file": "FRED.gba",
       "title": "Pokemon FireRed Arena v1.1.5",
-      "autoplay": true
+      "autoplay": false
     }
   ]
 }
