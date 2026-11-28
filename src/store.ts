@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import type {
   HardwareProfile, LoadedRom, SaveSlot, EmulatorState, TabId,
-  WasmSaveState, CheatCode, RomHeader,
+  WasmSaveState, CheatCode, RomHeader, KeyBindings, KeyAction, EmulatorCoreId,
 } from './types';
+import { DEFAULT_KEYBINDINGS } from './types';
 import {
   listLibraryRoms, saveRomToLibrary, getLibraryRomFile,
-  deleteLibraryRom, getRomSram, type LibraryRomMeta,
+  deleteLibraryRom, getRomSram, saveBiosFiles, getBiosFiles, listBiosCores,
+  type LibraryRomMeta,
 } from './utils/rom-library';
 import { parseRomHeader } from './utils/rom-parser';
 
@@ -65,6 +67,19 @@ interface AppStore {
   setPatchFile: (f: File | null) => void;
   baseRomFile: File | null;
   setBaseRomFile: (f: File | null) => void;
+
+  // Keybinds
+  keyBindings: KeyBindings;
+  setKeyBinding: (action: KeyAction, key: string) => void;
+  resetKeyBindings: () => void;
+  showKeybindsPanel: boolean;
+  setShowKeybindsPanel: (show: boolean) => void;
+
+  // BIOS / firmware files (melonDS needs bios7/bios9/firmware, DeSmuME needs bios7/bios9)
+  biosCoresConfigured: EmulatorCoreId[];
+  refreshBiosCores: () => Promise<void>;
+  uploadBiosFiles: (core: EmulatorCoreId, files: File[]) => Promise<void>;
+  loadBiosFilesForCore: (core: EmulatorCoreId) => Promise<File[]>;
 }
 
 export const useAppStore = create<AppStore>((set, get) => ({
@@ -134,11 +149,14 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setSpeed: (speed) => set((s) => ({
     emulator: { ...s.emulator, speed },
   })),
-  cycleSpeed: () => set((s) => {
-    const order: (1 | 2 | 4 | 8)[] = [1, 2, 4, 8];
-    const next = order[(order.indexOf(s.emulator.speed) + 1) % order.length];
-    return { emulator: { ...s.emulator, speed: next } };
-  }),
+  // RetroArch's FAST_FORWARD network command is a binary toggle (on/off) using
+  // whatever fastforward_ratio was set when the core launched — it cannot cycle
+  // through arbitrary multipliers at runtime. So this is a true 2-state toggle
+  // (1x <-> 4x) rather than a 1/2/4/8 cycle, to stay honest about what the core
+  // actually does when the button is pressed mid-session.
+  cycleSpeed: () => set((s) => ({
+    emulator: { ...s.emulator, speed: s.emulator.speed === 1 ? 4 : 1 },
+  })),
   toggleMute: () => set((s) => ({
     emulator: { ...s.emulator, muted: !s.emulator.muted },
   })),
@@ -195,4 +213,39 @@ export const useAppStore = create<AppStore>((set, get) => ({
   setPatchFile: (f) => set({ patchFile: f }),
   baseRomFile: null,
   setBaseRomFile: (f) => set({ baseRomFile: f }),
+
+  // Keybinds — persist to localStorage
+  keyBindings: (() => {
+    try {
+      const saved = localStorage.getItem('pokedeck_keybindings');
+      if (saved) return { ...DEFAULT_KEYBINDINGS, ...JSON.parse(saved) } as KeyBindings;
+    } catch { /* ignore */ }
+    return { ...DEFAULT_KEYBINDINGS };
+  })(),
+  setKeyBinding: (action, key) => set((s) => {
+    const next = { ...s.keyBindings, [action]: key };
+    try { localStorage.setItem('pokedeck_keybindings', JSON.stringify(next)); } catch { /* ignore */ }
+    return { keyBindings: next };
+  }),
+  resetKeyBindings: () => {
+    try { localStorage.removeItem('pokedeck_keybindings'); } catch { /* ignore */ }
+    set({ keyBindings: { ...DEFAULT_KEYBINDINGS } });
+  },
+  showKeybindsPanel: false,
+  setShowKeybindsPanel: (show) => set({ showKeybindsPanel: show }),
+
+  biosCoresConfigured: [],
+  refreshBiosCores: async () => {
+    try {
+      const cores = await listBiosCores();
+      set({ biosCoresConfigured: cores });
+    } catch { /* ignore */ }
+  },
+  uploadBiosFiles: async (core, files) => {
+    await saveBiosFiles(core, files);
+    await get().refreshBiosCores();
+  },
+  loadBiosFilesForCore: async (core) => {
+    return getBiosFiles(core);
+  },
 }));

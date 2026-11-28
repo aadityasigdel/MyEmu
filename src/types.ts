@@ -121,6 +121,65 @@ export interface FormatInfo {
   notes: string;
 }
 
+// ─── Keybinds ───
+
+/** Emulator button actions that can be remapped */
+export type KeyAction =
+  | 'up' | 'down' | 'left' | 'right'
+  | 'a' | 'b' | 'l' | 'r'
+  | 'start' | 'select'
+  | 'fastForward' | 'saveState' | 'loadState'
+  | 'screenshot' | 'pauseResume' | 'mute' | 'reset';
+
+export type KeyBindings = Record<KeyAction, string>;
+
+export const DEFAULT_KEYBINDINGS: KeyBindings = {
+  up: 'ArrowUp',
+  down: 'ArrowDown',
+  left: 'ArrowLeft',
+  right: 'ArrowRight',
+  a: 'z',
+  b: 'x',
+  l: 'a',
+  r: 's',
+  start: 'Enter',
+  select: 'Shift',
+  fastForward: ' ',
+  saveState: 'F5',
+  loadState: 'F8',
+  screenshot: 'F12',
+  pauseResume: 'p',
+  mute: 'm',
+  reset: 'F9',
+};
+
+export const KEY_ACTION_LABELS: Record<KeyAction, string> = {
+  up: 'D-Pad Up',
+  down: 'D-Pad Down',
+  left: 'D-Pad Left',
+  right: 'D-Pad Right',
+  a: 'A Button',
+  b: 'B Button',
+  l: 'L Shoulder',
+  r: 'R Shoulder',
+  start: 'Start',
+  select: 'Select',
+  fastForward: 'Fast Forward',
+  saveState: 'Quick Save',
+  loadState: 'Quick Load',
+  screenshot: 'Screenshot',
+  pauseResume: 'Pause / Resume',
+  mute: 'Mute / Unmute',
+  reset: 'Reset',
+};
+
+/** Category groupings for display */
+export const KEY_ACTION_GROUPS: { label: string; actions: KeyAction[] }[] = [
+  { label: 'D-Pad', actions: ['up', 'down', 'left', 'right'] },
+  { label: 'Buttons', actions: ['a', 'b', 'l', 'r', 'start', 'select'] },
+  { label: 'Shortcuts', actions: ['fastForward', 'saveState', 'loadState', 'screenshot', 'pauseResume', 'mute', 'reset'] },
+];
+
 // ─── Tab Navigation ───
 
 export type TabId = 'emulator' | 'rom-loader' | 'patcher' | 'save-manager' | 'reference';

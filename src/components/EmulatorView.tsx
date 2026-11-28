@@ -3,7 +3,7 @@ import { Nostalgist } from 'nostalgist';
 import {
   Monitor, Smartphone, Grid3X3, ScanLine, Zap, Volume2, VolumeX,
   Save, Disc, Upload, Play, Pause, RotateCcw, Camera, Maximize2,
-  Minimize2, Code2, Plus, Trash2, Download, X, FolderOpen, Tv, Gamepad2
+  Minimize2, Code2, Plus, Trash2, Download, X, FolderOpen, Tv, Gamepad2, Keyboard, HandMetal, Cpu
 } from 'lucide-react';
 import { useAppStore } from '../store';
 import { HARDWARE_PROFILES } from '../data';
@@ -11,6 +11,15 @@ import { parseRomHeader, formatFileSize } from '../utils/rom-parser';
 import { resolveCoreForRom, isWasmPlayableExtension, CORE_LABELS } from '../utils/emu-core';
 import { saveRomSram, getRomSram } from '../utils/rom-library';
 import { downloadBuffer } from '../utils/ips-patcher';
+import { KeybindsPanel } from './KeybindsPanel';
+import type { KeyAction, EmulatorCoreId } from '../types';
+
+// Standard Gamepad API mapping (https://w3c.github.io/gamepad/#remapping) -> emulator button
+const GAMEPAD_BUTTON_MAP: Record<number, KeyAction> = {
+  0: 'a', 1: 'b', 4: 'l', 5: 'r', 8: 'select', 9: 'start',
+  12: 'up', 13: 'down', 14: 'left', 15: 'right',
+};
+const GAMEPAD_AXIS_DEADZONE = 0.5;
 
 export function EmulatorView() {
   const wasmCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -19,12 +28,14 @@ export function EmulatorView() {
 
   const {
     emulator, cycleSpeed, toggleMute, toggleLcdGrid, toggleScanlines,
-    toggleBezel, toggleTvMode, setPlaying, setNdsCore,
+    toggleBezel, toggleTvMode, setPlaying, setNdsCore, toggleTouchScreen,
     activeHardware, setActiveHardware,
     libraryRoms, importRomToLibrary, bootFromLibrary, removeFromLibrary, refreshLibrary,
     loadedRom, setLoadedRom, pendingSram, setPendingSram,
     addSaveSlot, wasmStates, setWasmState,
     cheats, addCheat, toggleCheat, removeCheat,
+    keyBindings, showKeybindsPanel, setShowKeybindsPanel,
+    biosCoresConfigured, refreshBiosCores, uploadBiosFiles, loadBiosFilesForCore,
   } = useAppStore();
 
   const hw = HARDWARE_PROFILES.find((h) => h.id === activeHardware)!;
@@ -40,11 +51,153 @@ export function EmulatorView() {
   const [gamepadName, setGamepadName] = useState<string | null>(null);
   const [newCheatCode, setNewCheatCode] = useState('');
   const [newCheatDesc, setNewCheatDesc] = useState('');
+  const [showBiosPanel, setShowBiosPanel] = useState(false);
+  const [biosUploading, setBiosUploading] = useState(false);
+
+  // Build reverse lookup: keyboard key → emulator button name (for game buttons only)
+  const GAME_BUTTONS: KeyAction[] = ['up', 'down', 'left', 'right', 'a', 'b', 'l', 'r', 'start', 'select'];
+  const keyToButton = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const action of GAME_BUTTONS) {
+      map.set(keyBindings[action].toLowerCase(), action);
+    }
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyBindings]);
+
+  // PC keyboard → emulator input + shortcut handling
+  useEffect(() => {
+    // Don't capture keys while the keybinds panel is listening for remaps
+    if (showKeybindsPanel) return;
+
+    const heldKeys = new Set<string>();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      // Ignore keys when typing in input/textarea
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const key = e.key.toLowerCase();
+      if (heldKeys.has(key)) return; // repeat guard
+      heldKeys.add(key);
+
+      // Game buttons → pressDown via Nostalgist
+      const btn = keyToButton.get(key);
+      if (btn && wasmReady && nostalgistRef.current) {
+        e.preventDefault();
+        nostalgistRef.current.pressDown(btn);
+        return;
+      }
+
+      // Shortcut keys
+      if (e.key === keyBindings.fastForward) { e.preventDefault(); handleCycleSpeed(); }
+      else if (e.key === keyBindings.saveState) { e.preventDefault(); handleSaveSlot(1); }
+      else if (e.key === keyBindings.loadState) { e.preventDefault(); handleLoadSlot(1); }
+      else if (e.key === keyBindings.screenshot) { e.preventDefault(); handleScreenshot(); }
+      else if (e.key.toLowerCase() === keyBindings.pauseResume.toLowerCase()) { e.preventDefault(); handlePauseResume(); }
+      else if (e.key.toLowerCase() === keyBindings.mute.toLowerCase()) { e.preventDefault(); handleToggleMute(); }
+      else if (e.key === keyBindings.reset) { e.preventDefault(); handleRestart(); }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement)?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const key = e.key.toLowerCase();
+      heldKeys.delete(key);
+
+      const btn = keyToButton.get(key);
+      if (btn && wasmReady && nostalgistRef.current) {
+        e.preventDefault();
+        nostalgistRef.current.pressUp(btn);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [keyToButton, keyBindings, wasmReady, showKeybindsPanel]);
+
+  useEffect(() => {
+    refreshBiosCores();
+  }, [refreshBiosCores]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
     setTimeout(() => setToast((t) => (t === msg ? null : t)), 2800);
   }, []);
+
+  const handleBiosUpload = async (core: EmulatorCoreId | null, files: FileList | null) => {
+    if (!core || !files || files.length === 0) return;
+    setBiosUploading(true);
+    try {
+      await uploadBiosFiles(core, Array.from(files));
+      showToast(`Saved ${files.length} BIOS/firmware file(s) for ${CORE_LABELS[core].name}`);
+    } finally {
+      setBiosUploading(false);
+    }
+  };
+
+  // Gamepad polling — USB/Bluetooth controllers were detected but never actually read.
+  // The Gamepad API has no "connected" event per button, so we poll every frame while a ROM is live.
+  useEffect(() => {
+    if (!wasmReady) return;
+    let rafId: number;
+    const heldButtons = new Set<KeyAction>();
+    const heldAxisDirs = new Set<KeyAction>();
+
+    const poll = () => {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pad = pads[0];
+      if (pad && nostalgistRef.current) {
+        for (const [idxStr, action] of Object.entries(GAMEPAD_BUTTON_MAP)) {
+          const idx = Number(idxStr);
+          const pressed = pad.buttons[idx]?.pressed ?? false;
+          if (pressed && !heldButtons.has(action)) {
+            heldButtons.add(action);
+            nostalgistRef.current.pressDown(action);
+          } else if (!pressed && heldButtons.has(action)) {
+            heldButtons.delete(action);
+            nostalgistRef.current.pressUp(action);
+          }
+        }
+
+        // Left stick as a D-pad fallback for controllers that don't report the d-pad as buttons 12-15
+        const [x = 0, y = 0] = pad.axes;
+        const axisState: Record<KeyAction, boolean> = {
+          left: x < -GAMEPAD_AXIS_DEADZONE,
+          right: x > GAMEPAD_AXIS_DEADZONE,
+          up: y < -GAMEPAD_AXIS_DEADZONE,
+          down: y > GAMEPAD_AXIS_DEADZONE,
+        } as Record<KeyAction, boolean>;
+        (['left', 'right', 'up', 'down'] as KeyAction[]).forEach((dir) => {
+          const active = axisState[dir];
+          if (active && !heldAxisDirs.has(dir)) {
+            heldAxisDirs.add(dir);
+            if (!heldButtons.has(dir)) nostalgistRef.current!.pressDown(dir);
+          } else if (!active && heldAxisDirs.has(dir)) {
+            heldAxisDirs.delete(dir);
+            if (!heldButtons.has(dir)) nostalgistRef.current!.pressUp(dir);
+          }
+        });
+      }
+      rafId = requestAnimationFrame(poll);
+    };
+
+    rafId = requestAnimationFrame(poll);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (nostalgistRef.current) {
+        [...heldButtons, ...heldAxisDirs].forEach((a) => {
+          try { nostalgistRef.current!.pressUp(a); } catch { /* ignore */ }
+        });
+      }
+    };
+  }, [wasmReady]);
 
   const isRealRomPlayable = Boolean(loadedRom && isWasmPlayableExtension(loadedRom.file.name));
   const activeCoreId = useMemo(
@@ -101,10 +254,13 @@ export function EmulatorView() {
           sramToLoad = (await getRomSram(loadedRom.id)) || undefined;
         }
 
+        const biosFiles = await loadBiosFilesForCore(core);
+
         const instance = await Nostalgist.launch({
           core,
           rom: romFile,
           sram: sramToLoad,
+          bios: biosFiles.length > 0 ? biosFiles : undefined,
           element: wasmCanvasRef.current,
           size: { width: 720, height: core === 'melonds' || core === 'desmume2015' ? 630 : 480 },
           retroarchConfig: {
@@ -419,6 +575,18 @@ export function EmulatorView() {
           <CtrlBtn icon={ScanLine} label="Scanlines" active={emulator.scanlines} onClick={toggleScanlines} />
           <CtrlBtn icon={Smartphone} label="Pad" active={showPad && !emulator.tvMode} onClick={() => setShowPad((p) => !p)} />
           <CtrlBtn icon={Tv} label="TV" active={emulator.tvMode} onClick={toggleTvMode} />
+          <CtrlBtn icon={Keyboard} label="Keys" active={showKeybindsPanel} onClick={() => setShowKeybindsPanel(!showKeybindsPanel)} />
+          {activeHardware === 'nds' && (
+            <CtrlBtn icon={HandMetal} label="Touch" active={emulator.touchScreenVisible} onClick={toggleTouchScreen} />
+          )}
+          {(activeHardware === 'nds') && (
+            <CtrlBtn
+              icon={Cpu}
+              label={`BIOS${activeCoreId && biosCoresConfigured.includes(activeCoreId) ? ' ✓' : ''}`}
+              active={showBiosPanel}
+              onClick={() => setShowBiosPanel((v) => !v)}
+            />
+          )}
           <CtrlBtn icon={isFullscreen ? Minimize2 : Maximize2} label="Full" active={isFullscreen} onClick={toggleFullscreen} />
         </div>
       </div>
@@ -500,6 +668,52 @@ export function EmulatorView() {
               ))}
             </div>
           )}
+        </div>
+      )}
+
+      {/* Keybinds Panel */}
+      {showKeybindsPanel && <KeybindsPanel />}
+
+      {/* BIOS / Firmware Panel — melonDS/DeSmuME need real bios7.bin, bios9.bin, firmware.bin for full compatibility */}
+      {showBiosPanel && (
+        <div className="p-4 rounded-xl bg-slate-dark border border-slate-border">
+          <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Cpu className="w-4 h-4 text-gba-indigo" />
+              BIOS / Firmware — {activeCoreId ? CORE_LABELS[activeCoreId].name : 'Select a core'}
+            </h3>
+            <button onClick={() => setShowBiosPanel(false)} className="text-slate-muted hover:text-white p-1">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+          <p className="text-xs text-slate-muted mb-3">
+            melonDS and DeSmuME need your own <span className="font-mono text-slate-300">bios7.bin</span>,{' '}
+            <span className="font-mono text-slate-300">bios9.bin</span>, and{' '}
+            <span className="font-mono text-slate-300">firmware.bin</span> dumped from real hardware for full
+            compatibility. Most games boot without them, but some will fail or behave incorrectly. PokéDeck never
+            ships or downloads BIOS files — upload your own, stored only in your browser.
+          </p>
+          <div className="flex items-center gap-3 flex-wrap">
+            <button
+              onClick={() => document.getElementById('bios-picker')?.click()}
+              disabled={!activeCoreId || biosUploading}
+              className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-gba-indigo text-white hover:bg-gba-indigo/90 disabled:opacity-40 transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              {biosUploading ? 'Saving...' : 'Upload BIOS/Firmware Files'}
+            </button>
+            <input
+              id="bios-picker"
+              type="file"
+              multiple
+              accept=".bin,.rom,.img"
+              onChange={(e) => { handleBiosUpload(activeCoreId, e.target.files); e.target.value = ''; }}
+              className="hidden"
+            />
+            {activeCoreId && biosCoresConfigured.includes(activeCoreId) && (
+              <span className="text-[11px] font-mono text-emerald-accent">✓ BIOS files saved for this core</span>
+            )}
+          </div>
         </div>
       )}
 
@@ -590,8 +804,15 @@ export function EmulatorView() {
                   </div>
                 )}
 
-                {emulator.lcdGrid && <div className="absolute inset-0 lcd-grid z-10" />}
-                {emulator.scanlines && <div className="absolute inset-0 scanlines z-10" />}
+                {emulator.lcdGrid && <div className="absolute inset-0 lcd-grid z-10 pointer-events-none" />}
+                {emulator.scanlines && <div className="absolute inset-0 scanlines z-10 pointer-events-none" />}
+
+                {activeHardware === 'nds' && emulator.touchScreenVisible && wasmReady && (
+                  <div className="absolute bottom-1.5 right-1.5 z-10 flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 border border-emerald-accent/40 pointer-events-none">
+                    <HandMetal className="w-3 h-3 text-emerald-accent" />
+                    <span className="text-[9px] font-mono text-emerald-accent">Touch Active</span>
+                  </div>
+                )}
               </div>
 
               {emulator.bezelMode && (
@@ -699,7 +920,9 @@ export function EmulatorView() {
             <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border select-none touch-none">
               <div className="flex items-center justify-between mb-3">
                 <span className="text-xs font-semibold text-white">Handheld Controls</span>
-                <span className="text-[11px] font-mono text-slate-muted">Arrows · Z · X</span>
+                <span className="text-[11px] font-mono text-slate-muted">
+                  {keyBindings.a.length === 1 ? keyBindings.a.toUpperCase() : keyBindings.a} · {keyBindings.b.length === 1 ? keyBindings.b.toUpperCase() : keyBindings.b}
+                </span>
               </div>
 
               <div className="flex items-center justify-between gap-4">

@@ -1,9 +1,10 @@
-import type { HardwareProfile, RomHeader } from '../types';
+import type { HardwareProfile, RomHeader, EmulatorCoreId } from '../types';
 
 const DB_NAME = 'pokedeck_library_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_ROMS = 'roms';
 const STORE_SRAM = 'sram';
+const STORE_BIOS = 'bios';
 
 export interface StoredRomRecord {
   id: string;
@@ -41,6 +42,9 @@ function openDb(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_SRAM)) {
         db.createObjectStore(STORE_SRAM, { keyPath: 'romId' });
+      }
+      if (!db.objectStoreNames.contains(STORE_BIOS)) {
+        db.createObjectStore(STORE_BIOS, { keyPath: 'core' });
       }
     };
     req.onsuccess = () => resolve(req.result);
@@ -165,4 +169,52 @@ export async function getRomSram(romId: string): Promise<File | null> {
 
   if (!entry) return null;
   return new File([entry.buffer], 'save.srm', { type: 'application/octet-stream' });
+}
+
+// ─── BIOS / Firmware files (melonDS needs bios7.bin + bios9.bin + firmware.bin, DeSmuME needs bios7/bios9) ───
+
+interface StoredBiosRecord {
+  core: EmulatorCoreId;
+  files: { name: string; buffer: ArrayBuffer }[];
+  updatedAt: number;
+}
+
+/** Save one or more BIOS/firmware files for a given core, replacing any previous set. */
+export async function saveBiosFiles(core: EmulatorCoreId, files: File[]): Promise<void> {
+  const db = await openDb();
+  const stored = await Promise.all(
+    files.map(async (f) => ({ name: f.name, buffer: await f.arrayBuffer() })),
+  );
+  const record: StoredBiosRecord = { core, files: stored, updatedAt: Date.now() };
+  await new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE_BIOS, 'readwrite');
+    tx.objectStore(STORE_BIOS).put(record);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+/** Retrieve the BIOS/firmware files stored for a core, as real File objects ready for Nostalgist.launch({ bios }). */
+export async function getBiosFiles(core: EmulatorCoreId): Promise<File[]> {
+  const db = await openDb();
+  const record = await new Promise<StoredBiosRecord | undefined>((resolve, reject) => {
+    const tx = db.transaction(STORE_BIOS, 'readonly');
+    const req = tx.objectStore(STORE_BIOS).get(core);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  if (!record) return [];
+  return record.files.map((f) => new File([f.buffer], f.name, { type: 'application/octet-stream' }));
+}
+
+/** List which cores currently have BIOS/firmware files configured (for a UI badge). */
+export async function listBiosCores(): Promise<EmulatorCoreId[]> {
+  const db = await openDb();
+  const keys = await new Promise<IDBValidKey[]>((resolve, reject) => {
+    const tx = db.transaction(STORE_BIOS, 'readonly');
+    const req = tx.objectStore(STORE_BIOS).getAllKeys();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+  return keys as EmulatorCoreId[];
 }
