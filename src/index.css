@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@theme {
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+
+  /* Core palette */
+  --color-obsidian: #0d1117;
+  --color-slate-dark: #161b22;
+  --color-slate-mid: #21262d;
+  --color-slate-border: #30363d;
+  --color-slate-muted: #8b949e;
+
+  /* Hardware accent colors */
+  --color-gba-indigo: #5c5cff;
+  --color-gba-violet: #9b59b6;
+  --color-ds-crimson: #dc2626;
+  --color-ds-cobalt: #2563eb;
+  --color-emerald-accent: #10b981;
+  --color-amber-accent: #f59e0b;
+  --color-gb-green: #9bbc0f;
+  --color-gb-dark: #0f380f;
+  --color-switch-red: #e60012;
+  --color-switch-blue: #00c3e3;
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-obsidian);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-slate-border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-slate-muted);
+}
+
+/* LCD Grid overlay effect */
+.lcd-grid {
+  background-image:
+    linear-gradient(rgba(0,0,0,0.15) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0,0,0,0.15) 1px, transparent 1px);
+  background-size: 3px 3px;
+  pointer-events: none;
+}
+
+/* Scanline overlay effect */
+.scanlines {
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(0,0,0,0.12) 0px,
+    rgba(0,0,0,0.12) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  pointer-events: none;
+}
+
+/* Pixel font for game demo */
+.pixel-text {
+  font-family: 'JetBrains Mono', monospace;
+  image-rendering: pixelated;
+}
+
+/* Glow effects for active hardware */
+.glow-gba { box-shadow: 0 0 20px rgba(92, 92, 255, 0.3), 0 0 60px rgba(92, 92, 255, 0.1); }
+.glow-3ds { box-shadow: 0 0 20px rgba(220, 38, 38, 0.3), 0 0 60px rgba(220, 38, 38, 0.1); }
+.glow-gb { box-shadow: 0 0 20px rgba(155, 188, 15, 0.3), 0 0 60px rgba(155, 188, 15, 0.1); }
+.glow-nds { box-shadow: 0 0 20px rgba(37, 99, 235, 0.3), 0 0 60px rgba(37, 99, 235, 0.1); }
+.glow-switch { box-shadow: 0 0 20px rgba(230, 0, 18, 0.3), 0 0 60px rgba(230, 0, 18, 0.1); }
+
+/* Canvas crisp rendering */
+canvas {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+/* Animation keyframes */
+@keyframes pulse-soft {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.7; }
+}
+
+@keyframes slide-in {
+  from { transform: translateY(10px); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+.animate-pulse-soft { animation: pulse-soft 2s ease-in-out infinite; }
+.animate-slide-in { animation: slide-in 0.3s ease-out; }
