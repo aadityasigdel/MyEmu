@@ -3,7 +3,7 @@ import { Nostalgist } from 'nostalgist';
 import {
   Monitor, Smartphone, Grid3X3, ScanLine, Zap, Volume2, VolumeX,
   Save, Disc, Upload, Play, Pause, RotateCcw, Camera, Maximize2,
-  Minimize2, Code2, Plus, Trash2, Download, X, FolderOpen, Tv, Gamepad2, Keyboard, HandMetal, Cpu
+  Minimize2, Code2, Plus, Trash2, Download, X, FolderOpen, Tv, Gamepad2, Keyboard, HandMetal, Cpu, Menu as MenuIcon
 } from 'lucide-react';
 import { useAppStore } from '../store';
 import { HARDWARE_PROFILES } from '../data';
@@ -12,6 +12,8 @@ import { resolveCoreForRom, isWasmPlayableExtension, CORE_LABELS } from '../util
 import { saveRomSram, getRomSram } from '../utils/rom-library';
 import { downloadBuffer } from '../utils/ips-patcher';
 import { KeybindsPanel } from './KeybindsPanel';
+import { VirtualController } from './play/VirtualController';
+import { GameMenu } from './play/GameMenu';
 import type { KeyAction, EmulatorCoreId } from '../types';
 
 // Standard Gamepad API mapping (https://w3c.github.io/gamepad/#remapping) -> emulator button
@@ -47,7 +49,13 @@ export function EmulatorView() {
   const [dragOver, setDragOver] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showCheats, setShowCheats] = useState(false);
-  const [showPad, setShowPad] = useState(true);
+  const [showPad, setShowPad] = useState(() =>
+    typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : false,
+  );
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [padOpacity, setPadOpacity] = useState(0.75);
+  const [haptics, setHaptics] = useState(true);
+  const pausedByMenu = useRef(false);
   const [gamepadName, setGamepadName] = useState<string | null>(null);
   const [newCheatCode, setNewCheatCode] = useState('');
   const [newCheatDesc, setNewCheatDesc] = useState('');
@@ -78,6 +86,10 @@ export function EmulatorView() {
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
       const key = e.key.toLowerCase();
+
+      // Esc opens/closes the in-game menu
+      if (e.key === 'Escape') { e.preventDefault(); setMenuOpen((o) => !o); return; }
+
       if (heldKeys.has(key)) return; // repeat guard
       heldKeys.add(key);
 
@@ -121,6 +133,33 @@ export function EmulatorView() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [keyToButton, keyBindings, wasmReady, showKeybindsPanel]);
+
+  // Pause while the in-game menu is open; resume afterwards (unless the player paused manually)
+  useEffect(() => {
+    const n = nostalgistRef.current;
+    if (!wasmReady || !n) return;
+    if (menuOpen) {
+      if (useAppStore.getState().emulator.isPlaying) {
+        n.pause();
+        setPlaying(false);
+        pausedByMenu.current = true;
+      }
+    } else if (pausedByMenu.current) {
+      n.resume();
+      setPlaying(true);
+      pausedByMenu.current = false;
+    }
+  }, [menuOpen, wasmReady, setPlaying]);
+
+  // Switching apps/tabs opens the menu (and so pauses) instead of letting the game run unattended
+  useEffect(() => {
+    const onHide = () => { if (document.hidden && useAppStore.getState().loadedRom) setMenuOpen(true); };
+    document.addEventListener('visibilitychange', onHide);
+    return () => document.removeEventListener('visibilitychange', onHide);
+  }, []);
+
+  // Close the menu whenever the ROM is ejected
+  useEffect(() => { if (!loadedRom) setMenuOpen(false); }, [loadedRom]);
 
   useEffect(() => {
     refreshBiosCores();
@@ -500,6 +539,125 @@ export function EmulatorView() {
       nostalgistRef.current.pressUp(btn);
     }
   };
+
+  // ─── Immersive player (MyBoy / MyGBA style): big screen, touch pad, one-tap menu ───
+  if (isRealRomPlayable) {
+    const ratio = activeHardware === 'nds' ? 8 / 7 : 3 / 2;
+    const romTitle = loadedRom?.header?.title || loadedRom?.file.name || 'Game';
+
+    return (
+      <div
+        ref={viewportWrapRef}
+        className="fixed inset-0 z-40 flex flex-col bg-black text-white select-none"
+        style={{
+          paddingTop: 'env(safe-area-inset-top)',
+          paddingLeft: 'env(safe-area-inset-left)',
+          paddingRight: 'env(safe-area-inset-right)',
+          paddingBottom: 'env(safe-area-inset-bottom)',
+        }}
+      >
+        {/* Screen area: the canvas keeps its exact aspect ratio so DS touch input stays accurate */}
+        <div
+          className="relative flex-1 min-h-0 flex items-center justify-center touch-none"
+          style={{ containerType: 'size' }}
+        >
+          <div
+            className="relative bg-black overflow-hidden"
+            style={{ width: `min(100cqw, calc(100cqh * ${ratio}))`, aspectRatio: String(ratio) }}
+          >
+            <canvas ref={wasmCanvasRef} className="block w-full h-full" />
+
+            {wasmLoading && (
+              <div className="absolute inset-0 bg-black/90 flex flex-col items-center justify-center gap-2 z-20 p-4 text-center">
+                <div className="w-8 h-8 border-2 border-gba-indigo border-t-white rounded-full animate-spin" />
+                <p className="text-sm font-medium text-white">Starting game…</p>
+                <p className="text-[11px] text-slate-muted">The first launch downloads the emulator core</p>
+              </div>
+            )}
+
+            {wasmError && (
+              <div className="absolute inset-0 bg-black/95 flex flex-col items-center justify-center p-6 text-center z-20">
+                <p className="text-sm font-semibold text-red-400 mb-1">Couldn't start the game</p>
+                <p className="text-xs text-slate-muted mb-4">{wasmError}</p>
+                <button
+                  onClick={() => setLoadedRom(null)}
+                  className="px-4 py-2.5 rounded-xl bg-slate-mid text-xs font-semibold text-white border border-slate-border"
+                >
+                  Back to library
+                </button>
+              </div>
+            )}
+
+            {emulator.lcdGrid && <div className="absolute inset-0 lcd-grid z-10 pointer-events-none" />}
+            {emulator.scanlines && <div className="absolute inset-0 scanlines z-10 pointer-events-none" />}
+          </div>
+
+          {/* Menu button */}
+          <button
+            type="button"
+            onClick={() => setMenuOpen(true)}
+            aria-label="Open game menu (Esc)"
+            className="absolute top-2 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-4 py-2.5 rounded-full bg-black/55 border border-white/25 text-xs font-semibold backdrop-blur-sm opacity-70 hover:opacity-100 active:scale-95 transition-opacity"
+          >
+            <MenuIcon className="w-4 h-4" />
+            Menu
+            {!emulator.isPlaying && <span className="text-amber-300 font-mono">PAUSED</span>}
+          </button>
+
+          {gamepadName && (
+            <div className="absolute top-2 right-2 z-30 hidden sm:flex items-center gap-1 px-2 py-1 rounded-full bg-black/55 border border-white/20 text-[10px] text-white/80 pointer-events-none">
+              <Gamepad2 className="w-3 h-3" /> {gamepadName}
+            </div>
+          )}
+
+          {toast && (
+            <div className="absolute top-14 left-1/2 -translate-x-1/2 z-30 max-w-[90%] px-4 py-2 rounded-xl bg-black/75 border border-white/20 text-xs font-medium text-white pointer-events-none">
+              {toast}
+            </div>
+          )}
+        </div>
+
+        {/* Touch controls: below the screen in portrait, floating over it in landscape */}
+        {showPad && (
+          <div className="shrink-0 h-[clamp(230px,38dvh,340px)] landscape:absolute landscape:inset-0 landscape:h-auto landscape:pointer-events-none z-20 touch-none">
+            <VirtualController
+              onDown={handleButtonDown}
+              onUp={handleButtonUp}
+              opacity={padOpacity}
+              haptics={haptics}
+              speed={emulator.speed}
+              onToggleSpeed={handleCycleSpeed}
+            />
+          </div>
+        )}
+
+        <GameMenu
+          open={menuOpen}
+          onClose={() => setMenuOpen(false)}
+          title={romTitle}
+          wasmReady={wasmReady}
+          activeCoreId={activeCoreId}
+          isFullscreen={isFullscreen}
+          showPad={showPad}
+          setShowPad={setShowPad}
+          padOpacity={padOpacity}
+          setPadOpacity={setPadOpacity}
+          haptics={haptics}
+          setHaptics={setHaptics}
+          onSaveSlot={handleSaveSlot}
+          onLoadSlot={handleLoadSlot}
+          onScreenshot={handleScreenshot}
+          onReset={handleRestart}
+          onToggleSpeed={handleCycleSpeed}
+          onToggleMute={handleToggleMute}
+          onFullscreen={toggleFullscreen}
+          onExportSram={handleExportSram}
+          onApplyCheats={handleApplyCheats}
+          onQuit={async () => { setMenuOpen(false); await handleEject(); }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 space-y-4">
