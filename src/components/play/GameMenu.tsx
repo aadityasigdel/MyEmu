@@ -6,7 +6,6 @@ import {
   Plus, Trash2, Cpu, Upload,
 } from 'lucide-react';
 import { useAppStore } from '../../store';
-import { CORE_LABELS } from '../../utils/emu-core';
 import { KeybindsPanel } from '../KeybindsPanel';
 import type { EmulatorCoreId } from '../../types';
 
