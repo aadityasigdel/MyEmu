@@ -619,7 +619,7 @@ export function EmulatorView() {
 
         {/* Touch controls: below the screen in portrait, floating over it in landscape */}
         {showPad && (
-          <div className="shrink-0 h-[clamp(230px,38dvh,340px)] landscape:absolute landscape:inset-0 landscape:h-auto landscape:pointer-events-none z-20 touch-none">
+          <div className="shrink-0 h-[clamp(260px,42dvh,380px)] landscape:absolute landscape:inset-0 landscape:h-auto landscape:pointer-events-none z-20 touch-none">
             <VirtualController
               onDown={handleButtonDown}
               onUp={handleButtonUp}

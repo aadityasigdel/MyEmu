@@ -121,7 +121,7 @@ function DPad({
       role="group"
       aria-label="Directional pad"
       className="relative touch-none select-none"
-      style={{ width: 'clamp(112px, min(34vw, 30dvh), 172px)', aspectRatio: '1 / 1' }}
+      style={{ width: 'clamp(140px, min(46vw, 40dvh), 230px)', aspectRatio: '1 / 1' }}
       onPointerDown={(e) => {
         e.preventDefault();
         try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
@@ -144,10 +144,10 @@ function DPad({
       <div className={`absolute top-[34%] bottom-[34%] right-[4%] w-[38%] rounded-r-lg border border-white/25 ${arm(active.has('right'))}`} />
       <div className="absolute left-[34%] right-[34%] top-[34%] bottom-[34%] bg-white/20 border border-white/25" />
       {/* arrow glyphs */}
-      <span className="absolute left-1/2 top-[12%] -translate-x-1/2 text-white/80 text-xs pointer-events-none">▲</span>
-      <span className="absolute left-1/2 bottom-[12%] -translate-x-1/2 text-white/80 text-xs pointer-events-none">▼</span>
-      <span className="absolute top-1/2 left-[12%] -translate-y-1/2 text-white/80 text-xs pointer-events-none">◄</span>
-      <span className="absolute top-1/2 right-[12%] -translate-y-1/2 text-white/80 text-xs pointer-events-none">►</span>
+      <span className="absolute left-1/2 top-[12%] -translate-x-1/2 text-white/80 text-base pointer-events-none">▲</span>
+      <span className="absolute left-1/2 bottom-[12%] -translate-x-1/2 text-white/80 text-base pointer-events-none">▼</span>
+      <span className="absolute top-1/2 left-[12%] -translate-y-1/2 text-white/80 text-base pointer-events-none">◄</span>
+      <span className="absolute top-1/2 right-[12%] -translate-y-1/2 text-white/80 text-base pointer-events-none">►</span>
     </div>
   );
 }
@@ -155,7 +155,7 @@ function DPad({
 export function VirtualController({
   onDown, onUp, opacity, haptics, speed, onToggleSpeed,
 }: VirtualControllerProps) {
-  const face = 'clamp(54px, min(16vw, 14dvh), 80px)';
+  const face = 'clamp(64px, min(21vw, 17dvh), 100px)';
   const pill = 'bg-white/20 border border-white/30 text-white/90 font-bold backdrop-blur-sm';
 
   return (
@@ -163,11 +163,11 @@ export function VirtualController({
       {/* Shoulders */}
       <div className="absolute top-1 left-3 pointer-events-auto">
         <HoldButton btn="l" label="L shoulder" onDown={onDown} onUp={onUp} haptics={haptics}
-          className={`${pill} px-8 py-3 rounded-xl text-sm`}>L</HoldButton>
+          className={`${pill} px-10 py-4 rounded-xl text-base`}>L</HoldButton>
       </div>
       <div className="absolute top-1 right-3 pointer-events-auto">
         <HoldButton btn="r" label="R shoulder" onDown={onDown} onUp={onUp} haptics={haptics}
-          className={`${pill} px-8 py-3 rounded-xl text-sm`}>R</HoldButton>
+          className={`${pill} px-10 py-4 rounded-xl text-base`}>R</HoldButton>
       </div>
 
       {/* Fast-forward toggle */}
@@ -194,18 +194,18 @@ export function VirtualController({
         style={{ width: `calc(${face} * 2.05)`, height: `calc(${face} * 2.05)` }}>
         <HoldButton btn="b" label="B button" onDown={onDown} onUp={onUp} haptics={haptics}
           style={{ width: face, height: face }}
-          className="absolute left-0 bottom-0 rounded-full bg-red-600/70 border border-red-300/60 text-white font-bold text-lg">B</HoldButton>
+          className="absolute left-0 bottom-0 rounded-full bg-red-600/70 border border-red-300/60 text-white font-bold text-xl">B</HoldButton>
         <HoldButton btn="a" label="A button" onDown={onDown} onUp={onUp} haptics={haptics}
           style={{ width: face, height: face }}
-          className="absolute right-0 top-0 rounded-full bg-emerald-600/70 border border-emerald-300/60 text-white font-bold text-lg">A</HoldButton>
+          className="absolute right-0 top-0 rounded-full bg-emerald-600/70 border border-emerald-300/60 text-white font-bold text-xl">A</HoldButton>
       </div>
 
       {/* Select / Start */}
       <div className="absolute bottom-2 left-1/2 -translate-x-1/2 flex gap-4 pointer-events-auto">
         <HoldButton btn="select" label="Select" onDown={onDown} onUp={onUp} haptics={haptics}
-          className={`${pill} px-5 py-2.5 rounded-full text-[11px] tracking-wider`}>SELECT</HoldButton>
+          className={`${pill} px-6 py-3.5 rounded-full text-xs tracking-wider`}>SELECT</HoldButton>
         <HoldButton btn="start" label="Start" onDown={onDown} onUp={onUp} haptics={haptics}
-          className={`${pill} px-5 py-2.5 rounded-full text-[11px] tracking-wider`}>START</HoldButton>
+          className={`${pill} px-6 py-3.5 rounded-full text-xs tracking-wider`}>START</HoldButton>
       </div>
     </div>
   );
