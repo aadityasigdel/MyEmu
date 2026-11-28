@@ -1,12 +1,13 @@
 import { useState, useCallback } from 'react';
-import { Wrench, Download, CheckCircle, AlertTriangle, Info } from 'lucide-react';
+import { Wrench, Download, CheckCircle, AlertTriangle, Info, Play } from 'lucide-react';
 import { applyIpsPatch, downloadBuffer, PATCH_FORMAT_INFO } from '../utils/ips-patcher';
-import { formatFileSize } from '../utils/rom-parser';
+import { formatFileSize, parseRomHeader } from '../utils/rom-parser';
+import { isWasmPlayableExtension } from '../utils/emu-core';
 import { HARDWARE_PROFILES } from '../data';
 import { useAppStore } from '../store';
 
 export function PatcherView() {
-  const { activeHardware } = useAppStore();
+  const { activeHardware, setLoadedRom, setActiveHardware, setActiveTab } = useAppStore();
   const hw = HARDWARE_PROFILES.find((h) => h.id === activeHardware)!;
 
   const [baseRom, setBaseRom] = useState<{ file: File; buffer: ArrayBuffer } | null>(null);
@@ -93,11 +94,29 @@ export function PatcherView() {
         </button>
 
         {result?.success && result.buffer && (
-          <button onClick={handleDownload}
-            className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-accent/20 text-emerald-accent border border-emerald-accent/30 text-sm font-medium hover:bg-emerald-accent/30 transition-colors">
-            <Download className="w-4 h-4" />
-            Download Patched ROM
-          </button>
+          <>
+            <button onClick={handleDownload}
+              className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-emerald-accent/20 text-emerald-accent border border-emerald-accent/30 text-sm font-medium hover:bg-emerald-accent/30 transition-colors">
+              <Download className="w-4 h-4" />
+              Download Patched ROM
+            </button>
+            {baseRom && isWasmPlayableExtension(baseRom.file.name) && (
+              <button
+                onClick={() => {
+                  const patchedName = baseRom.file.name.replace(/\.[^.]+$/, '_patched$&');
+                  const patchedFile = new File([result.buffer!], patchedName, { type: 'application/octet-stream' });
+                  const header = parseRomHeader(result.buffer!, patchedName);
+                  if (header?.hardware) setActiveHardware(header.hardware);
+                  setLoadedRom({ file: patchedFile, buffer: result.buffer!, header, patchedBuffer: result.buffer! });
+                  setActiveTab('emulator');
+                }}
+                className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-gba-indigo text-white text-sm font-medium hover:opacity-90 transition-all"
+              >
+                <Play className="w-4 h-4" />
+                Boot Patched ROM
+              </button>
+            )}
+          </>
         )}
       </div>
 

@@ -2,6 +2,8 @@
 
 export type HardwareProfile = 'gb' | 'gbc' | 'gba' | 'nds' | '3ds' | 'switch';
 
+export type EmulatorCoreId = 'mgba' | 'gambatte' | 'melonds' | 'desmume2015';
+
 export interface HardwareInfo {
   id: HardwareProfile;
   name: string;
@@ -13,6 +15,27 @@ export interface HardwareInfo {
   screenWidth: number;
   screenHeight: number;
   dualScreen?: boolean;
+  defaultCore?: EmulatorCoreId;
+}
+
+export interface PresetGame {
+  id: string;
+  title: string;
+  shortTitle: string;
+  generation: number;
+  hardware: HardwareProfile;
+  gameCode: string;
+  format: string;
+  region: string;
+  year: number;
+  accentColor: string;
+  starterName: string;
+  starterColor: string;
+  wildPool: { name: string; color: string; hp: number }[];
+  biome: 'kanto' | 'hoenn' | 'sinnoh' | 'snow' | 'johto' | 'dmg' | 'kalos' | 'paldea';
+  locationName: string;
+  tagline: string;
+  popular?: boolean;
 }
 
 export interface RomHeader {
@@ -48,15 +71,32 @@ export interface SaveSlot {
   format: '.sav' | '.srm' | '.json';
 }
 
+export interface WasmSaveState {
+  slotIndex: number;
+  romTitle: string;
+  timestamp: number;
+  stateBlob: Blob;
+  thumbnailUrl?: string;
+}
+
+export interface CheatCode {
+  id: string;
+  code: string;
+  description: string;
+  enabled: boolean;
+}
+
 // ─── Emulator State ───
 
 export interface EmulatorState {
-  speed: 1 | 2;
+  speed: 1 | 2 | 4 | 8;
   muted: boolean;
   lcdGrid: boolean;
   scanlines: boolean;
   bezelMode: boolean;
   isPlaying: boolean;
+  touchScreenVisible: boolean;
+  selectedNdsCore: 'melonds' | 'desmume2015';
 }
 
 // ─── Reference Data ───

@@ -1,14 +1,39 @@
 import { useState, useCallback } from 'react';
-import { FileSearch, Upload, AlertTriangle, CheckCircle, Info, Archive, Wrench } from 'lucide-react';
+import { FileSearch, Upload, AlertTriangle, CheckCircle, Info, Archive, Wrench, Sparkles, Play } from 'lucide-react';
 import { useAppStore } from '../store';
 import { parseRomHeader, formatFileSize } from '../utils/rom-parser';
+import { isWasmPlayableExtension } from '../utils/emu-core';
 import { HARDWARE_PROFILES } from '../data';
 import type { RomHeader } from '../types';
 
 const ACCEPTED_EXTENSIONS = '.gba,.gb,.gbc,.nds,.3ds,.cci,.cia,.sav,.srm,.ips,.bps,.ups,.xdelta,.zip,.7z,.rar,.agb,.bin';
 
+function createSyntheticRom(kind: 'firered' | 'emerald' | 'platinum' | '3ds'): { buffer: ArrayBuffer; filename: string } {
+  if (kind === 'firered' || kind === 'emerald') {
+    const buf = new Uint8Array(256);
+    const title = kind === 'firered' ? 'POKEMON FIRE' : 'POKEMON EMER';
+    const code = kind === 'firered' ? 'BPRE' : 'BPEE';
+    for (let i = 0; i < title.length; i++) buf[0xA0 + i] = title.charCodeAt(i);
+    for (let i = 0; i < code.length; i++) buf[0xAC + i] = code.charCodeAt(i);
+    return { buffer: buf.buffer, filename: `${kind === 'firered' ? 'Pokemon_FireRed' : 'Pokemon_Emerald'}.gba` };
+  }
+  if (kind === 'platinum') {
+    const buf = new Uint8Array(256);
+    const title = 'POKEMON PL';
+    const code = 'CPUE';
+    for (let i = 0; i < title.length; i++) buf[i] = title.charCodeAt(i);
+    for (let i = 0; i < code.length; i++) buf[0x0C + i] = code.charCodeAt(i);
+    buf[0x10] = 0x30; buf[0x11] = 0x31;
+    return { buffer: buf.buffer, filename: 'Pokemon_Platinum.nds' };
+  }
+  // 3DS NCSD sample header
+  const buf = new Uint8Array(512);
+  'NCSD'.split('').forEach((ch, i) => { buf[0x100 + i] = ch.charCodeAt(0); });
+  return { buffer: buf.buffer, filename: 'Pokemon_X_Sample.3ds' };
+}
+
 export function RomLoaderView() {
-  const { setLoadedRom, setActiveTab, activeHardware } = useAppStore();
+  const { setLoadedRom, loadedRom, setActiveTab, activeHardware, setActiveHardware } = useAppStore();
   const [dragOver, setDragOver] = useState(false);
   const [parsing, setParsing] = useState(false);
   const [header, setHeader] = useState<RomHeader | null>(null);
@@ -33,16 +58,21 @@ export function RomLoaderView() {
 
       setHeader(parsed);
       setLoadedRom({ file, buffer, header: parsed });
-
-      // Route patches to patcher
-      if (parsed.isPatch) {
-        // Will stay on this page but show patch info
-      }
+      if (parsed.hardware) setActiveHardware(parsed.hardware);
     } catch (e) {
       setError(`Failed to parse file: ${(e as Error).message}`);
     }
 
     setParsing(false);
+  }, [setLoadedRom]);
+
+  const loadSample = useCallback((kind: 'firered' | 'emerald' | 'platinum' | '3ds') => {
+    const { buffer, filename } = createSyntheticRom(kind);
+    const file = new File([buffer], filename, { type: 'application/octet-stream' });
+    const parsed = parseRomHeader(buffer, filename);
+    setError(null);
+    setHeader(parsed);
+    setLoadedRom({ file, buffer, header: parsed });
   }, [setLoadedRom]);
 
   const onDrop = useCallback((e: React.DragEvent) => {
@@ -63,16 +93,38 @@ export function RomLoaderView() {
         <FileSearch className="w-5 h-5" style={{ color: hw.color }} />
         ROM Loader & Header Inspector
       </h2>
-      <p className="text-xs text-slate-muted font-mono mb-6">
-        Drop or select a ROM, save, patch, or archive file to inspect its binary headers
+      <p className="text-xs text-slate-muted font-mono mb-5">
+        Drop or select a local ROM, save, patch, or archive file — or test with a sample header below
       </p>
+
+      {/* Sample Header Quick-Test */}
+      <div className="flex flex-wrap items-center gap-2 mb-5">
+        <span className="text-[11px] font-mono text-slate-muted flex items-center gap-1.5 mr-1">
+          <Sparkles className="w-3.5 h-3.5 text-amber-accent" />
+          Inspect Sample Header:
+        </span>
+        {[
+          { id: 'firered', label: 'FireRed (.gba)' },
+          { id: 'emerald', label: 'Emerald (.gba)' },
+          { id: 'platinum', label: 'Platinum (.nds)' },
+          { id: '3ds', label: 'NCSD (.3ds)' },
+        ].map((s) => (
+          <button
+            key={s.id}
+            onClick={() => loadSample(s.id as 'firered' | 'emerald' | 'platinum' | '3ds')}
+            className="px-2.5 py-1 rounded-lg bg-slate-dark border border-slate-border text-[11px] font-mono text-slate-muted hover:text-white hover:border-slate-muted transition-colors"
+          >
+            {s.label}
+          </button>
+        ))}
+      </div>
 
       {/* Drop Zone */}
       <div
         onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
         onDragLeave={() => setDragOver(false)}
         onDrop={onDrop}
-        className={`relative border-2 border-dashed rounded-xl p-12 text-center transition-all cursor-pointer ${
+        className={`relative border-2 border-dashed rounded-2xl p-12 text-center transition-all cursor-pointer ${
           dragOver
             ? 'border-gba-indigo bg-gba-indigo/10'
             : 'border-slate-border hover:border-slate-muted bg-slate-dark/50'
@@ -95,7 +147,6 @@ export function RomLoaderView() {
         />
       </div>
 
-      {/* Loading */}
       {parsing && (
         <div className="mt-6 flex items-center gap-2 text-sm text-slate-muted">
           <div className="w-4 h-4 border-2 border-slate-muted border-t-white rounded-full animate-spin" />
@@ -103,9 +154,8 @@ export function RomLoaderView() {
         </div>
       )}
 
-      {/* Error */}
       {error && (
-        <div className="mt-6 p-4 rounded-lg bg-red-900/20 border border-red-800/50 flex items-start gap-3">
+        <div className="mt-6 p-4 rounded-xl bg-red-900/20 border border-red-800/50 flex items-start gap-3">
           <AlertTriangle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm text-red-300 font-medium">{error}</p>
@@ -114,10 +164,8 @@ export function RomLoaderView() {
         </div>
       )}
 
-      {/* Parsed Header */}
       {header && (
         <div className="mt-6 space-y-4 animate-slide-in">
-          {/* Status badge */}
           <div className="flex items-center gap-3 flex-wrap">
             {header.isArchive ? (
               <Badge color="amber" icon={Archive} text="Archive Detected" />
@@ -135,31 +183,37 @@ export function RomLoaderView() {
             </span>
           </div>
 
-          {/* Title card */}
-          <div className="p-4 rounded-xl bg-slate-dark border border-slate-border">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-lg font-bold text-white">{header.title}</h3>
-              {header.gameCode && (
-                <span className="font-mono text-sm px-2 py-0.5 rounded bg-slate-mid text-slate-muted border border-slate-border">
-                  {header.gameCode}
-                </span>
+          <div className="p-5 rounded-2xl bg-slate-dark border border-slate-border">
+            <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
+              <div className="flex items-center gap-2">
+                <h3 className="text-lg font-bold text-white">{header.title}</h3>
+                {header.gameCode && (
+                  <span className="font-mono text-sm px-2.5 py-0.5 rounded-lg bg-slate-mid text-white border border-slate-border">
+                    {header.gameCode}
+                  </span>
+                )}
+              </div>
+              {loadedRom && isWasmPlayableExtension(loadedRom.file.name) && loadedRom.file.size > 1024 && (
+                <button
+                  onClick={() => setActiveTab('emulator')}
+                  className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-emerald-600 text-white text-xs font-mono font-bold shadow-lg shadow-emerald-900/30 hover:opacity-95 transition-all"
+                >
+                  <Play className="w-3.5 h-3.5" />
+                  Boot in Emulator
+                </button>
               )}
             </div>
 
-            {/* Warnings */}
             {header.encrypted && (
               <div className="mb-3 p-3 rounded-lg bg-red-900/15 border border-red-800/30 text-xs text-red-300">
-                <strong>⚠ Encrypted ROM:</strong> Most 3DS cartridge dumps are encrypted. You need to decrypt the ROM using
-                tools like <span className="font-mono">GodMode9</span> or batch decryption tools before it can be used in
-                emulators like Citra or Azahar. The <span className="font-mono">boot9.bin</span> and <span className="font-mono">aes_keys.txt</span> files
-                from your 3DS are required.
+                <strong>⚠ Encrypted ROM:</strong> Most 3DS cartridge dumps are encrypted. Decrypt using{' '}
+                <span className="font-mono">GodMode9</span> or batch decryption tools before loading into Citra or Azahar.
               </div>
             )}
 
             {header.isArchive && (
               <div className="mb-3 p-3 rounded-lg bg-amber-900/15 border border-amber-800/30 text-xs text-amber-300">
                 <strong>📦 Archive detected.</strong> Extract the ROM file from this archive before loading it.
-                Most emulators do not support loading ROMs directly from archives.
               </div>
             )}
 
@@ -175,18 +229,15 @@ export function RomLoaderView() {
 
             {header.isCia && (
               <div className="mb-3 p-3 rounded-lg bg-blue-900/15 border border-blue-800/30 text-xs text-blue-300">
-                <strong>ℹ CIA Archive:</strong> This is an installable archive ({header.ciaType}), not a cartridge ROM image.
-                CIAs are used for eShop titles, updates, DLC, and homebrew installation on 3DS systems.
-                For emulation, you typically need a <span className="font-mono">.3ds</span> or <span className="font-mono">.cci</span> cartridge image instead.
+                <strong>ℹ CIA Archive:</strong> Installable archive ({header.ciaType}), not a standalone cartridge ROM.
               </div>
             )}
 
-            {/* Raw header data */}
             <div className="space-y-1.5">
               <p className="text-[10px] font-mono text-slate-muted uppercase tracking-wider">Header Data</p>
               {Object.entries(header.raw).map(([key, value]) => (
                 <div key={key} className="flex items-baseline gap-3 font-mono text-xs">
-                  <span className="text-slate-muted w-32 shrink-0 text-right">{key}:</span>
+                  <span className="text-slate-muted w-36 shrink-0 text-right">{key}:</span>
                   <span className="text-white break-all">{String(value)}</span>
                 </div>
               ))}

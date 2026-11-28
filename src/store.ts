@@ -1,29 +1,50 @@
 import { create } from 'zustand';
-import type { HardwareProfile, LoadedRom, SaveSlot, EmulatorState, TabId } from './types';
+import type {
+  HardwareProfile, LoadedRom, SaveSlot, EmulatorState, TabId,
+  WasmSaveState, CheatCode,
+} from './types';
+import { PRESET_GAMES } from './data';
 
 interface AppStore {
   // Navigation
   activeTab: TabId;
   setActiveTab: (tab: TabId) => void;
 
-  // Hardware
+  // Hardware & Active Preset
   activeHardware: HardwareProfile;
   setActiveHardware: (hw: HardwareProfile) => void;
+  activePresetId: string;
+  selectPresetGame: (presetId: string) => void;
 
-  // ROM
+  // Real ROM & SRAM
   loadedRom: LoadedRom | null;
   setLoadedRom: (rom: LoadedRom | null) => void;
+  pendingSram: File | null;
+  setPendingSram: (f: File | null) => void;
 
   // Emulator state
   emulator: EmulatorState;
-  toggleSpeed: () => void;
+  setSpeed: (speed: 1 | 2 | 4 | 8) => void;
+  cycleSpeed: () => void;
   toggleMute: () => void;
   toggleLcdGrid: () => void;
   toggleScanlines: () => void;
   toggleBezel: () => void;
+  toggleTouchScreen: () => void;
   setPlaying: (playing: boolean) => void;
+  setNdsCore: (core: 'melonds' | 'desmume2015') => void;
 
-  // Save slots
+  // Cheats
+  cheats: CheatCode[];
+  addCheat: (code: string, description: string) => void;
+  toggleCheat: (id: string) => void;
+  removeCheat: (id: string) => void;
+
+  // WASM Save States (Slots 1-4)
+  wasmStates: Record<number, WasmSaveState>;
+  setWasmState: (slotIndex: number, state: WasmSaveState) => void;
+
+  // Save slots (Save Manager)
   saveSlots: SaveSlot[];
   addSaveSlot: (slot: SaveSlot) => void;
   removeSaveSlot: (id: string) => void;
@@ -42,8 +63,21 @@ export const useAppStore = create<AppStore>((set) => ({
   activeHardware: 'gba',
   setActiveHardware: (hw) => set({ activeHardware: hw }),
 
+  activePresetId: 'firered',
+  selectPresetGame: (presetId) => {
+    const preset = PRESET_GAMES.find((g) => g.id === presetId);
+    if (preset) {
+      set({
+        activePresetId: preset.id,
+        activeHardware: preset.hardware,
+      });
+    }
+  },
+
   loadedRom: null,
   setLoadedRom: (rom) => set({ loadedRom: rom }),
+  pendingSram: null,
+  setPendingSram: (f) => set({ pendingSram: f }),
 
   emulator: {
     speed: 1,
@@ -51,11 +85,18 @@ export const useAppStore = create<AppStore>((set) => ({
     lcdGrid: false,
     scanlines: false,
     bezelMode: true,
-    isPlaying: false,
+    isPlaying: true,
+    touchScreenVisible: true,
+    selectedNdsCore: 'melonds',
   },
-  toggleSpeed: () => set((s) => ({
-    emulator: { ...s.emulator, speed: s.emulator.speed === 1 ? 2 : 1 },
+  setSpeed: (speed) => set((s) => ({
+    emulator: { ...s.emulator, speed },
   })),
+  cycleSpeed: () => set((s) => {
+    const order: (1 | 2 | 4 | 8)[] = [1, 2, 4, 8];
+    const next = order[(order.indexOf(s.emulator.speed) + 1) % order.length];
+    return { emulator: { ...s.emulator, speed: next } };
+  }),
   toggleMute: () => set((s) => ({
     emulator: { ...s.emulator, muted: !s.emulator.muted },
   })),
@@ -68,13 +109,38 @@ export const useAppStore = create<AppStore>((set) => ({
   toggleBezel: () => set((s) => ({
     emulator: { ...s.emulator, bezelMode: !s.emulator.bezelMode },
   })),
+  toggleTouchScreen: () => set((s) => ({
+    emulator: { ...s.emulator, touchScreenVisible: !s.emulator.touchScreenVisible },
+  })),
   setPlaying: (playing) => set((s) => ({
     emulator: { ...s.emulator, isPlaying: playing },
+  })),
+  setNdsCore: (core) => set((s) => ({
+    emulator: { ...s.emulator, selectedNdsCore: core },
+  })),
+
+  cheats: [],
+  addCheat: (code, description) => set((s) => ({
+    cheats: [
+      ...s.cheats,
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, code: code.trim(), description: description.trim() || 'Custom Cheat', enabled: true },
+    ],
+  })),
+  toggleCheat: (id) => set((s) => ({
+    cheats: s.cheats.map((c) => (c.id === id ? { ...c, enabled: !c.enabled } : c)),
+  })),
+  removeCheat: (id) => set((s) => ({
+    cheats: s.cheats.filter((c) => c.id !== id),
+  })),
+
+  wasmStates: {},
+  setWasmState: (slotIndex, state) => set((s) => ({
+    wasmStates: { ...s.wasmStates, [slotIndex]: state },
   })),
 
   saveSlots: [],
   addSaveSlot: (slot) => set((s) => ({
-    saveSlots: [...s.saveSlots, slot],
+    saveSlots: [slot, ...s.saveSlots],
   })),
   removeSaveSlot: (id) => set((s) => ({
     saveSlots: s.saveSlots.filter((sl) => sl.id !== id),
