@@ -276,6 +276,7 @@ export function EmulatorView() {
   const [dragOver, setDragOver] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showCheats, setShowCheats] = useState(false);
+  const [showPad, setShowPad] = useState(true);
   const [newCheatCode, setNewCheatCode] = useState('');
   const [newCheatDesc, setNewCheatDesc] = useState('');
 
@@ -324,7 +325,7 @@ export function EmulatorView() {
           rom: romFile,
           sram: pendingSram || undefined,
           element: wasmCanvasRef.current,
-          size: { width: 480, height: core === 'melonds' || core === 'desmume2015' ? 420 : 320 },
+          size: { width: 720, height: core === 'melonds' || core === 'desmume2015' ? 630 : 480 },
           retroarchConfig: {
             audio_mute_enable: emulator.muted,
             fastforward_ratio: emulator.speed === 1 ? 0 : emulator.speed,
@@ -679,7 +680,7 @@ export function EmulatorView() {
   const isDualScreen = Boolean(hw.dualScreen);
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+    <div className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 space-y-4">
       {/* Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="min-w-0">
@@ -751,6 +752,7 @@ export function EmulatorView() {
           <CtrlBtn icon={emulator.bezelMode ? Smartphone : Monitor} label={emulator.bezelMode ? 'Bezel' : 'Clean'} active={emulator.bezelMode} onClick={toggleBezel} />
           <CtrlBtn icon={Grid3X3} label="LCD" active={emulator.lcdGrid} onClick={toggleLcdGrid} />
           <CtrlBtn icon={ScanLine} label="Scanlines" active={emulator.scanlines} onClick={toggleScanlines} />
+          <CtrlBtn icon={Smartphone} label="Pad" active={showPad} onClick={() => setShowPad((p) => !p)} />
           {isDualScreen && !wasmReady && (
             <CtrlBtn icon={Layers} label="Touch" active={emulator.touchScreenVisible} onClick={toggleTouchScreen} />
           )}
@@ -839,9 +841,9 @@ export function EmulatorView() {
       )}
 
       {/* Primary Two-Column Stage + Dock */}
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
-        {/* Left: Centered Emulator Stage + Preset Rail */}
-        <div className="space-y-5 min-w-0">
+      <div className={`grid grid-cols-1 gap-5 items-start ${showPad ? 'xl:grid-cols-[minmax(0,1fr)_272px]' : ''}`}>
+        {/* Left: Full-Width Emulator Stage + Preset Rail */}
+        <div className="space-y-4 min-w-0">
           <div
             ref={viewportWrapRef}
             onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
@@ -852,18 +854,18 @@ export function EmulatorView() {
               const f = e.dataTransfer.files[0];
               if (f) handleRomDropFile(f);
             }}
-            className={`w-full rounded-2xl bg-slate-dark/60 border border-slate-border p-4 sm:p-6 flex flex-col items-center justify-center transition-colors ${
-              dragOver ? 'border-gba-indigo bg-gba-indigo/10' : ''
+            className={`w-full flex flex-col items-center justify-center rounded-2xl transition-colors ${
+              dragOver ? 'ring-2 ring-gba-indigo bg-gba-indigo/10' : ''
             }`}
           >
-            {/* Hardware Shell */}
+            {/* Hardware Shell (Fills full available stage width) */}
             <div
-              className={`w-full max-w-[540px] transition-all ${
+              className={`w-full transition-all ${
                 emulator.bezelMode
                   ? activeHardware === 'switch'
                     ? 'px-6 sm:px-10 py-4 rounded-3xl'
-                    : 'p-4 sm:p-5 rounded-2xl'
-                  : 'p-1.5 rounded-xl'
+                    : 'p-3 sm:p-4 rounded-2xl'
+                  : 'p-1 rounded-xl'
               }`}
               style={
                 emulator.bezelMode
@@ -1059,6 +1061,7 @@ export function EmulatorView() {
         </div>
 
         {/* Right Dock: Virtual Pad + Save States */}
+        {showPad && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
           {/* Virtual Controller */}
           <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border select-none">
@@ -1206,6 +1209,7 @@ export function EmulatorView() {
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );
