@@ -31,6 +31,7 @@ interface AppStore {
   toggleScanlines: () => void;
   toggleBezel: () => void;
   toggleTouchScreen: () => void;
+  toggleTvMode: () => void;
   setPlaying: (playing: boolean) => void;
   setNdsCore: (core: 'melonds' | 'desmume2015') => void;
 
@@ -87,6 +88,7 @@ export const useAppStore = create<AppStore>((set) => ({
     bezelMode: true,
     isPlaying: true,
     touchScreenVisible: true,
+    tvMode: false,
     selectedNdsCore: 'melonds',
   },
   setSpeed: (speed) => set((s) => ({
@@ -111,6 +113,9 @@ export const useAppStore = create<AppStore>((set) => ({
   })),
   toggleTouchScreen: () => set((s) => ({
     emulator: { ...s.emulator, touchScreenVisible: !s.emulator.touchScreenVisible },
+  })),
+  toggleTvMode: () => set((s) => ({
+    emulator: { ...s.emulator, tvMode: !s.emulator.tvMode },
   })),
   setPlaying: (playing) => set((s) => ({
     emulator: { ...s.emulator, isPlaying: playing },

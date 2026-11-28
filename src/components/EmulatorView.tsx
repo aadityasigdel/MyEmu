@@ -4,7 +4,7 @@ import {
   Monitor, Smartphone, Grid3X3, ScanLine, Zap, Volume2, VolumeX,
   Music, Save, Sparkles, Layers, Disc, Heart, Upload,
   Play, Pause, RotateCcw, Camera, Maximize2, Minimize2, Code2,
-  Plus, Trash2, Download, X, FolderOpen
+  Plus, Trash2, Download, X, FolderOpen, Tv, Gamepad2
 } from 'lucide-react';
 import { useAppStore } from '../store';
 import { HARDWARE_PROFILES, PRESET_GAMES } from '../data';
@@ -251,7 +251,7 @@ export function EmulatorView() {
 
   const {
     emulator, cycleSpeed, toggleMute, toggleLcdGrid, toggleScanlines,
-    toggleBezel, toggleTouchScreen, setPlaying, setNdsCore,
+    toggleBezel, toggleTouchScreen, toggleTvMode, setPlaying, setNdsCore,
     activeHardware, setActiveHardware, activePresetId, selectPresetGame,
     loadedRom, setLoadedRom, pendingSram, setPendingSram,
     addSaveSlot, wasmStates, setWasmState,
@@ -277,6 +277,7 @@ export function EmulatorView() {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [showCheats, setShowCheats] = useState(false);
   const [showPad, setShowPad] = useState(true);
+  const [gamepadName, setGamepadName] = useState<string | null>(null);
   const [newCheatCode, setNewCheatCode] = useState('');
   const [newCheatDesc, setNewCheatDesc] = useState('');
 
@@ -672,6 +673,52 @@ export function EmulatorView() {
     audioEngine.setMuted(emulator.muted);
   }, [emulator.muted]);
 
+  // Gamepad detection + Demo polling (WASM cores handle Gamepad natively)
+  useEffect(() => {
+    const syncPads = () => {
+      const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+      setGamepadName(pads.length > 0 ? pads[0]!.id.split('(')[0].trim() : null);
+    };
+    syncPads();
+    window.addEventListener('gamepadconnected', syncPads);
+    window.addEventListener('gamepaddisconnected', syncPads);
+    return () => {
+      window.removeEventListener('gamepadconnected', syncPads);
+      window.removeEventListener('gamepaddisconnected', syncPads);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (wasmReady) return;
+    let raf: number;
+    let lastMove = 0;
+    const prevButtons: Record<number, boolean> = {};
+
+    const poll = (now: number) => {
+      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      const pad = pads[0];
+      if (pad) {
+        if (now - lastMove > 140) {
+          const axX = pad.axes[0] || 0;
+          const axY = pad.axes[1] || 0;
+          if (pad.buttons[12]?.pressed || axY < -0.5) { handleDemoInput('up'); lastMove = now; }
+          else if (pad.buttons[13]?.pressed || axY > 0.5) { handleDemoInput('down'); lastMove = now; }
+          else if (pad.buttons[14]?.pressed || axX < -0.5) { handleDemoInput('left'); lastMove = now; }
+          else if (pad.buttons[15]?.pressed || axX > 0.5) { handleDemoInput('right'); lastMove = now; }
+        }
+        const aPressed = Boolean(pad.buttons[0]?.pressed);
+        const bPressed = Boolean(pad.buttons[1]?.pressed || pad.buttons[9]?.pressed);
+        if (aPressed && !prevButtons[0]) handleDemoInput('confirm');
+        if (bPressed && !prevButtons[1]) handleDemoInput('cancel');
+        prevButtons[0] = aPressed;
+        prevButtons[1] = bPressed;
+      }
+      raf = requestAnimationFrame(poll);
+    };
+    raf = requestAnimationFrame(poll);
+    return () => cancelAnimationFrame(raf);
+  }, [wasmReady, handleDemoInput]);
+
   const toggleMusic = () => {
     if (musicOn) { audioEngine.stopMusic(); setMusicOn(false); }
     else { audioEngine.startMusic(); setMusicOn(true); }
@@ -698,6 +745,12 @@ export function EmulatorView() {
                 style={{ backgroundColor: preset.accentColor + '22', color: preset.accentColor }}
               >
                 {hw.name} · {preset.gameCode}
+              </span>
+            )}
+            {gamepadName && (
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-gba-indigo/15 text-gba-indigo border border-gba-indigo/30 flex items-center gap-1">
+                <Gamepad2 className="w-3 h-3" />
+                {gamepadName}
               </span>
             )}
           </div>
@@ -752,7 +805,8 @@ export function EmulatorView() {
           <CtrlBtn icon={emulator.bezelMode ? Smartphone : Monitor} label={emulator.bezelMode ? 'Bezel' : 'Clean'} active={emulator.bezelMode} onClick={toggleBezel} />
           <CtrlBtn icon={Grid3X3} label="LCD" active={emulator.lcdGrid} onClick={toggleLcdGrid} />
           <CtrlBtn icon={ScanLine} label="Scanlines" active={emulator.scanlines} onClick={toggleScanlines} />
-          <CtrlBtn icon={Smartphone} label="Pad" active={showPad} onClick={() => setShowPad((p) => !p)} />
+          <CtrlBtn icon={Smartphone} label="Pad" active={showPad && !emulator.tvMode} onClick={() => setShowPad((p) => !p)} />
+          <CtrlBtn icon={Tv} label="TV" active={emulator.tvMode} onClick={toggleTvMode} />
           {isDualScreen && !wasmReady && (
             <CtrlBtn icon={Layers} label="Touch" active={emulator.touchScreenVisible} onClick={toggleTouchScreen} />
           )}
@@ -841,7 +895,7 @@ export function EmulatorView() {
       )}
 
       {/* Primary Two-Column Stage + Dock */}
-      <div className={`grid grid-cols-1 gap-5 items-start ${showPad ? 'xl:grid-cols-[minmax(0,1fr)_272px]' : ''}`}>
+      <div className={`grid grid-cols-1 gap-5 items-start ${showPad && !emulator.tvMode ? 'xl:grid-cols-[minmax(0,1fr)_272px]' : ''}`}>
         {/* Left: Full-Width Emulator Stage + Preset Rail */}
         <div className="space-y-4 min-w-0">
           <div
@@ -1061,10 +1115,10 @@ export function EmulatorView() {
         </div>
 
         {/* Right Dock: Virtual Pad + Save States */}
-        {showPad && (
+        {showPad && !emulator.tvMode && (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
           {/* Virtual Controller */}
-          <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border select-none">
+          <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border select-none touch-none">
             <div className="flex items-center justify-between mb-3">
               <span className="text-xs font-semibold text-white">Handheld Controls</span>
               <span className="text-[11px] font-mono text-slate-muted">Arrows · Z · X</span>

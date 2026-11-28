@@ -10,7 +10,7 @@ import { SaveManagerView } from './components/SaveManagerView';
 import { ReferenceView } from './components/ReferenceView';
 
 export default function App() {
-  const { activeTab, activeHardware, activePresetId, loadedRom } = useAppStore();
+  const { activeTab, activeHardware, activePresetId, loadedRom, emulator } = useAppStore();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const hw = HARDWARE_PROFILES.find((h) => h.id === activeHardware)!;
@@ -18,7 +18,7 @@ export default function App() {
   const currentTitle = loadedRom?.header?.title || loadedRom?.file.name || preset.shortTitle;
 
   return (
-    <div className="flex flex-col lg:flex-row h-screen w-screen overflow-hidden bg-obsidian text-slate-100">
+    <div className={`flex flex-col lg:flex-row h-dvh w-screen overflow-hidden bg-obsidian text-slate-100 ${emulator.tvMode ? 'tv-mode p-2 sm:p-4' : ''}`}>
       {/* Mobile / Tablet Top Header */}
       <header className="lg:hidden flex items-center justify-between px-4 h-14 bg-slate-dark border-b border-slate-border shrink-0 z-30">
         <div className="flex items-center gap-3 min-w-0">

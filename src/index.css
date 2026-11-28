@@ -29,6 +29,15 @@
     font-family: var(--font-sans);
     background-color: var(--color-obsidian);
     color: #f1f5f9;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  body {
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
   }
 
   ::selection {
@@ -40,6 +49,12 @@
     outline: 2px solid var(--color-gba-indigo);
     outline-offset: 2px;
   }
+}
+
+/* TV 10-foot mode: stronger focus rings & overscan margin */
+.tv-mode :focus-visible {
+  outline: 3px solid #f59e0b;
+  outline-offset: 3px;
 }
 
 /* Custom Scrollbars */

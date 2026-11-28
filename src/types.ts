@@ -96,6 +96,7 @@ export interface EmulatorState {
   bezelMode: boolean;
   isPlaying: boolean;
   touchScreenVisible: boolean;
+  tvMode: boolean;
   selectedNdsCore: 'melonds' | 'desmume2015';
 }
 
