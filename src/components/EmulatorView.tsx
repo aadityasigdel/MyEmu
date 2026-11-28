@@ -2,9 +2,9 @@ import { useRef, useEffect, useState, useCallback, useMemo } from 'react';
 import { Nostalgist } from 'nostalgist';
 import {
   Monitor, Smartphone, Grid3X3, ScanLine, Zap, Volume2, VolumeX,
-  Music, Save, Sparkles, Layers, Disc, Heart, Shield, Upload,
+  Music, Save, Sparkles, Layers, Disc, Heart, Upload,
   Play, Pause, RotateCcw, Camera, Maximize2, Minimize2, Code2,
-  Plus, Trash2, Download, Cpu, X, FolderOpen
+  Plus, Trash2, Download, X, FolderOpen
 } from 'lucide-react';
 import { useAppStore } from '../store';
 import { HARDWARE_PROFILES, PRESET_GAMES } from '../data';
@@ -14,7 +14,7 @@ import { resolveCoreForRom, isWasmPlayableExtension, CORE_LABELS } from '../util
 import { downloadBuffer } from '../utils/ips-patcher';
 import type { PresetGame, SaveSlot } from '../types';
 
-// ─── Built-in Playable Fallback Demo Engine (when no external ROM is loaded) ───
+// ─── Built-in Playable Fallback Demo Engine ───
 
 interface GameState {
   playerX: number;
@@ -75,7 +75,7 @@ function initGameState(preset: PresetGame): GameState {
     battleHp: { player: 100, enemy: firstWild.hp },
     level: 5, xp: 0, caughtCount: 0, steps: 0,
     menuOpen: false, menuIndex: 0,
-    message: `${preset.shortTitle} Demo Ready! Drop a ROM to boot real core.`,
+    message: `${preset.shortTitle} Ready — Walk in tall grass!`,
     encounterCooldown: 0, hitFlash: 0,
   };
 }
@@ -290,12 +290,11 @@ export function EmulatorView() {
     [activeHardware, loadedRom, emulator.selectedNdsCore],
   );
 
-  // Launch Nostalgist WASM Core whenever a real playable ROM is loaded
+  // Launch Nostalgist WASM Core when a real ROM is loaded
   useEffect(() => {
     let cancelled = false;
 
     async function bootWasm() {
-      // Clean up any previous instance
       if (nostalgistRef.current) {
         try { nostalgistRef.current.exit({ removeCanvas: false }); } catch { /* ignore */ }
         nostalgistRef.current = null;
@@ -340,7 +339,7 @@ export function EmulatorView() {
         nostalgistRef.current = instance;
         setWasmReady(true);
         setPlaying(true);
-        showToast(`${CORE_LABELS[core].name} core booted: ${loadedRom.file.name}`);
+        showToast(`${CORE_LABELS[core].name} booted: ${loadedRom.file.name}`);
       } catch (err) {
         if (!cancelled) {
           setWasmError(`Core failed to boot: ${(err as Error).message}`);
@@ -362,17 +361,6 @@ export function EmulatorView() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loadedRom, emulator.selectedNdsCore]);
 
-  // Sync mute & fast-forward commands to live WASM core
-  useEffect(() => {
-    const inst = nostalgistRef.current;
-    if (!inst || !wasmReady) return;
-    try {
-      inst.sendCommand('MUTE');
-      // Toggle back if mismatch — safer: only send when user clicks mute button
-    } catch { /* ignore */ }
-  }, [wasmReady]);
-
-  // Reset demo when switching cartridge preset
   useEffect(() => {
     setGame(initGameState(preset));
   }, [preset]);
@@ -380,7 +368,6 @@ export function EmulatorView() {
   const demoW = MAP_W * TILE_SIZE * SCALE;
   const demoH = MAP_H * TILE_SIZE * SCALE;
 
-  // Handle direct ROM drop or file picker
   const handleRomDropFile = useCallback(async (file: File) => {
     const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
     if (ext === '.sav' || ext === '.srm') {
@@ -397,16 +384,10 @@ export function EmulatorView() {
     setLoadedRom({ file, buffer, header });
   }, [setActiveHardware, setLoadedRom, setPendingSram, showToast]);
 
-  // Live WASM Actions
   const handlePauseResume = () => {
     if (wasmReady && nostalgistRef.current) {
-      if (emulator.isPlaying) {
-        nostalgistRef.current.pause();
-        setPlaying(false);
-      } else {
-        nostalgistRef.current.resume();
-        setPlaying(true);
-      }
+      if (emulator.isPlaying) { nostalgistRef.current.pause(); setPlaying(false); }
+      else { nostalgistRef.current.resume(); setPlaying(true); }
     } else {
       setPlaying(!emulator.isPlaying);
     }
@@ -546,7 +527,6 @@ export function EmulatorView() {
     }
   };
 
-  // Virtual controller button mapping for RetroArch + Demo
   const RETRO_BTN_MAP: Record<string, string> = {
     up: 'up', down: 'down', left: 'left', right: 'right',
     a: 'a', b: 'b', l: 'l', r: 'r', start: 'start', select: 'select',
@@ -570,7 +550,6 @@ export function EmulatorView() {
     }
   };
 
-  // Demo input handler
   const handleDemoInput = useCallback((action: string) => {
     setGame((prev) => {
       const s = { ...prev };
@@ -653,7 +632,6 @@ export function EmulatorView() {
     });
   }, [emulator.speed, preset]);
 
-  // Keyboard bindings for Demo mode (Nostalgist handles keyboard automatically when running)
   useEffect(() => {
     if (wasmReady) return;
     const onKey = (e: KeyboardEvent) => {
@@ -670,7 +648,6 @@ export function EmulatorView() {
     return () => window.removeEventListener('keydown', onKey);
   }, [handleDemoInput, wasmReady]);
 
-  // Demo render loop
   useEffect(() => {
     if (isRealRomPlayable) return;
     let raf: number;
@@ -702,46 +679,41 @@ export function EmulatorView() {
   const isDualScreen = Boolean(hw.dualScreen);
 
   return (
-    <div className="p-6 animate-slide-in max-w-6xl mx-auto">
-      {/* Top Header & Pro Emulator Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-4 mb-4">
-        <div>
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="min-w-0">
           <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <Cpu className="w-5 h-5" style={{ color: hw.color }} />
+            <h2 className="text-xl font-bold text-white tracking-tight truncate">
               {loadedRom ? (loadedRom.header?.title || loadedRom.file.name) : preset.title}
             </h2>
             {wasmReady && activeCoreId ? (
-              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-bold bg-emerald-accent/20 text-emerald-accent border border-emerald-accent/40">
-                ⚡ LIVE CORE: {CORE_LABELS[activeCoreId].name}
+              <span className="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold bg-emerald-accent/15 text-emerald-accent border border-emerald-accent/30">
+                {CORE_LABELS[activeCoreId].name}
               </span>
             ) : (
               <span
-                className="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold border"
-                style={{
-                  backgroundColor: preset.accentColor + '22',
-                  color: preset.accentColor,
-                  borderColor: preset.accentColor + '44',
-                }}
+                className="px-2 py-0.5 rounded-md text-[11px] font-mono font-semibold"
+                style={{ backgroundColor: preset.accentColor + '22', color: preset.accentColor }}
               >
-                DEMO · {hw.name} · {preset.gameCode}
+                {hw.name} · {preset.gameCode}
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-muted font-mono mt-1">
+          <p className="text-xs text-slate-muted mt-1">
             {wasmReady && activeCoreId
-              ? `${CORE_LABELS[activeCoreId].desc} · ${formatFileSize(loadedRom!.file.size)}`
-              : `${hw.fullName} · ${hw.generations} · Drop any .gba / .gb / .gbc / .nds ROM to boot real WASM core`}
+              ? `${CORE_LABELS[activeCoreId].desc} (${formatFileSize(loadedRom!.file.size)})`
+              : `${hw.fullName} (${hw.generations}) · Drop a .gba, .gb, .gbc, or .nds ROM onto the screen to boot`}
           </p>
         </div>
 
-        {/* Power Toolbar (MyBoy-style) */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-slate-dark p-1.5 rounded-xl border border-slate-border">
+        {/* Primary ROM Actions */}
+        <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={() => document.getElementById('emu-rom-picker')?.click()}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-mono font-semibold bg-gba-indigo/20 text-gba-indigo border border-gba-indigo/40 hover:bg-gba-indigo/30 transition-all"
+            className="flex items-center gap-2 px-3.5 py-2 rounded-lg text-xs font-semibold bg-gba-indigo text-white hover:bg-gba-indigo/90 transition-colors"
           >
-            <FolderOpen className="w-3.5 h-3.5" />
+            <FolderOpen className="w-4 h-4" />
             Load ROM
           </button>
           <input
@@ -751,30 +723,34 @@ export function EmulatorView() {
             onChange={(e) => { const f = e.target.files?.[0]; if (f) handleRomDropFile(f); }}
             className="hidden"
           />
-
           {loadedRom && (
             <button
               onClick={() => setLoadedRom(null)}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-mono text-red-400 hover:bg-red-900/20 transition-colors"
-              title="Eject ROM & return to Demo"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-medium bg-slate-dark border border-slate-border text-red-400 hover:bg-red-950/40 transition-colors"
             >
               <X className="w-3.5 h-3.5" />
               Eject
             </button>
           )}
+        </div>
+      </div>
 
-          <div className="w-px h-5 bg-slate-border mx-0.5" />
-
+      {/* Grouped Command Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 p-2 rounded-xl bg-slate-dark border border-slate-border">
+        <div className="flex flex-wrap items-center gap-1">
           <CtrlBtn icon={emulator.isPlaying ? Pause : Play} label={emulator.isPlaying ? 'Pause' : 'Play'} active={!emulator.isPlaying} onClick={handlePauseResume} />
           <CtrlBtn icon={RotateCcw} label="Reset" active={false} onClick={handleRestart} />
           <CtrlBtn icon={Zap} label={`${emulator.speed}x`} active={emulator.speed > 1} onClick={handleCycleSpeed} />
           <CtrlBtn icon={emulator.muted ? VolumeX : Volume2} label={emulator.muted ? 'Muted' : 'Audio'} active={!emulator.muted} onClick={handleToggleMute} />
-          {!wasmReady && <CtrlBtn icon={Music} label={musicOn ? 'BGM' : 'BGM'} active={musicOn} onClick={toggleMusic} />}
+          {!wasmReady && <CtrlBtn icon={Music} label="BGM" active={musicOn} onClick={toggleMusic} />}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1">
           <CtrlBtn icon={Code2} label={`Cheats${cheats.length ? ` (${cheats.filter((c) => c.enabled).length})` : ''}`} active={showCheats} onClick={() => setShowCheats(!showCheats)} />
           <CtrlBtn icon={Camera} label="Snap" active={false} onClick={handleScreenshot} />
           <CtrlBtn icon={emulator.bezelMode ? Smartphone : Monitor} label={emulator.bezelMode ? 'Bezel' : 'Clean'} active={emulator.bezelMode} onClick={toggleBezel} />
           <CtrlBtn icon={Grid3X3} label="LCD" active={emulator.lcdGrid} onClick={toggleLcdGrid} />
-          <CtrlBtn icon={ScanLine} label="Scan" active={emulator.scanlines} onClick={toggleScanlines} />
+          <CtrlBtn icon={ScanLine} label="Scanlines" active={emulator.scanlines} onClick={toggleScanlines} />
           {isDualScreen && !wasmReady && (
             <CtrlBtn icon={Layers} label="Touch" active={emulator.touchScreenVisible} onClick={toggleTouchScreen} />
           )}
@@ -782,91 +758,49 @@ export function EmulatorView() {
         </div>
       </div>
 
-      {/* Toast Notification */}
+      {/* Toast */}
       {toast && (
-        <div className="mb-4 px-4 py-2 rounded-xl bg-emerald-900/25 border border-emerald-700/40 text-xs font-mono text-emerald-300 flex items-center justify-between animate-slide-in">
+        <div className="px-4 py-2.5 rounded-xl bg-emerald-950/60 border border-emerald-700/40 text-xs font-medium text-emerald-300 flex items-center justify-between">
           <span>{toast}</span>
           <button onClick={() => setToast(null)} className="text-emerald-400 hover:text-white"><X className="w-3.5 h-3.5" /></button>
         </div>
       )}
 
-      {/* Default Cartridge Library Strip (visible in Demo mode or quick switch) */}
-      {!loadedRom && (
-        <div className="mb-5">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-[11px] font-mono uppercase tracking-wider text-slate-muted flex items-center gap-1.5">
-              <Disc className="w-3.5 h-3.5 text-gba-indigo" />
-              Built-in Popular Editions (Or drop your own .gba / .gb / .gbc / .nds ROM onto the screen)
-            </span>
-            <span className="text-[10px] font-mono text-slate-muted">{PRESET_GAMES.length} Presets</span>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-5 lg:grid-cols-10 gap-2">
-            {PRESET_GAMES.map((g) => {
-              const active = g.id === preset.id;
-              return (
-                <button
-                  key={g.id}
-                  onClick={() => selectPresetGame(g.id)}
-                  className={`text-left p-2.5 rounded-xl border transition-all ${
-                    active
-                      ? 'bg-slate-mid border-white/30 shadow-lg -translate-y-0.5'
-                      : 'bg-slate-dark/80 border-slate-border hover:border-slate-muted hover:bg-slate-mid/60'
-                  }`}
-                  style={active ? { boxShadow: `0 4px 20px ${g.accentColor}30`, borderColor: g.accentColor } : {}}
-                >
-                  <div className="flex items-center justify-between mb-1">
-                    <span
-                      className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded uppercase"
-                      style={{ backgroundColor: g.accentColor + '25', color: g.accentColor }}
-                    >
-                      {g.hardware}
-                    </span>
-                    {g.popular && <Sparkles className="w-2.5 h-2.5 text-amber-accent opacity-80" />}
-                  </div>
-                  <p className="text-xs font-semibold text-white truncate">{g.shortTitle}</p>
-                  <p className="text-[9px] font-mono text-slate-muted truncate">Gen {g.generation}</p>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
       {/* Cheats Drawer */}
       {showCheats && (
-        <div className="mb-5 p-4 rounded-2xl bg-slate-dark border border-slate-border animate-slide-in">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-bold text-white flex items-center gap-2">
+        <div className="p-4 rounded-xl bg-slate-dark border border-slate-border">
+          <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
+            <h3 className="text-sm font-semibold text-white flex items-center gap-2">
               <Code2 className="w-4 h-4 text-gba-violet" />
               Cheat Engine (GameShark / Action Replay / Raw)
             </h3>
             <div className="flex items-center gap-2">
               <button
                 onClick={handleApplyCheats}
-                className="px-3 py-1 rounded-lg bg-emerald-accent/20 text-emerald-accent border border-emerald-accent/30 text-xs font-mono hover:bg-emerald-accent/30"
+                className="px-3 py-1.5 rounded-lg bg-emerald-accent/15 text-emerald-accent border border-emerald-accent/30 text-xs font-medium hover:bg-emerald-accent/25"
               >
                 Apply Enabled Cheats
               </button>
-              <button onClick={() => setShowCheats(false)} className="text-slate-muted hover:text-white">
+              <button onClick={() => setShowCheats(false)} className="text-slate-muted hover:text-white p-1">
                 <X className="w-4 h-4" />
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-2 mb-3">
+          <div className="flex flex-col sm:flex-row gap-2 mb-3">
             <input
               type="text"
               value={newCheatDesc}
               onChange={(e) => setNewCheatDesc(e.target.value)}
               placeholder="Description (e.g. Rare Candy)"
-              className="px-3 py-1.5 rounded-lg bg-obsidian border border-slate-border text-xs text-white focus:outline-none focus:border-gba-indigo flex-1 min-w-[160px]"
+              className="px-3 py-2 rounded-lg bg-obsidian border border-slate-border text-xs text-white focus:outline-none focus:border-gba-indigo flex-1"
             />
             <input
               type="text"
               value={newCheatCode}
               onChange={(e) => setNewCheatCode(e.target.value)}
               placeholder="Code (e.g. 82025840 0044)"
-              className="px-3 py-1.5 rounded-lg bg-obsidian border border-slate-border text-xs font-mono text-white focus:outline-none focus:border-gba-indigo flex-1 min-w-[180px]"
+              className="px-3 py-2 rounded-lg bg-obsidian border border-slate-border text-xs font-mono text-white focus:outline-none focus:border-gba-indigo flex-1"
             />
             <button
               onClick={() => {
@@ -875,28 +809,23 @@ export function EmulatorView() {
                 setNewCheatCode('');
                 setNewCheatDesc('');
               }}
-              className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-gba-indigo text-white text-xs font-medium hover:opacity-90"
+              className="flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-gba-indigo text-white text-xs font-medium hover:bg-gba-indigo/90"
             >
               <Plus className="w-3.5 h-3.5" /> Add
             </button>
           </div>
 
           {cheats.length === 0 ? (
-            <p className="text-xs font-mono text-slate-muted">No cheats added yet. Add a GameShark/Action Replay code above.</p>
+            <p className="text-xs text-slate-muted">No cheats added yet.</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               {cheats.map((c) => (
                 <div key={c.id} className="flex items-center justify-between p-2.5 rounded-lg bg-obsidian border border-slate-border">
                   <label className="flex items-center gap-2.5 cursor-pointer min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={c.enabled}
-                      onChange={() => toggleCheat(c.id)}
-                      className="accent-gba-indigo"
-                    />
+                    <input type="checkbox" checked={c.enabled} onChange={() => toggleCheat(c.id)} className="accent-gba-indigo" />
                     <div className="min-w-0">
                       <p className="text-xs font-medium text-white truncate">{c.description}</p>
-                      <p className="text-[10px] font-mono text-slate-muted truncate">{c.code}</p>
+                      <p className="text-[11px] font-mono text-slate-muted truncate">{c.code}</p>
                     </div>
                   </label>
                   <button onClick={() => removeCheat(c.id)} className="text-slate-muted hover:text-red-400 p-1">
@@ -909,259 +838,236 @@ export function EmulatorView() {
         </div>
       )}
 
-      {/* Main Layout: Handheld Viewport + Power Side Panel */}
-      <div className="grid grid-cols-1 lg:grid-cols-[1fr_300px] gap-6 items-start">
-        {/* Viewport with Drag-and-Drop ROM Boot */}
-        <div
-          ref={viewportWrapRef}
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => {
-            e.preventDefault();
-            setDragOver(false);
-            const f = e.dataTransfer.files[0];
-            if (f) handleRomDropFile(f);
-          }}
-          className={`flex flex-col items-center justify-center rounded-2xl transition-all ${
-            dragOver ? 'ring-2 ring-gba-indigo bg-gba-indigo/5' : ''
-          }`}
-        >
+      {/* Primary Two-Column Stage + Dock */}
+      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+        {/* Left: Centered Emulator Stage + Preset Rail */}
+        <div className="space-y-5 min-w-0">
           <div
-            className={`relative transition-all ${
-              emulator.bezelMode
-                ? activeHardware === 'switch'
-                  ? 'px-12 py-5 rounded-3xl'
-                  : 'p-5 rounded-3xl'
-                : 'p-2 rounded-xl'
+            ref={viewportWrapRef}
+            onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
+            onDragLeave={() => setDragOver(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragOver(false);
+              const f = e.dataTransfer.files[0];
+              if (f) handleRomDropFile(f);
+            }}
+            className={`w-full rounded-2xl bg-slate-dark/60 border border-slate-border p-4 sm:p-6 flex flex-col items-center justify-center transition-colors ${
+              dragOver ? 'border-gba-indigo bg-gba-indigo/10' : ''
             }`}
-            style={
-              emulator.bezelMode
-                ? activeHardware === 'switch'
-                  ? {
-                      background: 'linear-gradient(90deg, #00c3e3 0px, #00c3e3 36px, #141820 36px, #141820 calc(100% - 36px), #e60012 calc(100% - 36px), #e60012 100%)',
-                      border: '2px solid #30363d',
-                      boxShadow: '0 20px 50px rgba(0,0,0,0.6)',
-                    }
-                  : {
-                      background: 'linear-gradient(145deg, #21262d, #11161d)',
-                      border: `2px solid ${hw.color}55`,
-                      boxShadow: `0 16px 48px rgba(0,0,0,0.6), 0 0 32px ${hw.color}22`,
-                    }
-                : { background: '#0d1117', border: '1px solid #30363d' }
-            }
           >
-            {/* Bezel Header */}
-            {emulator.bezelMode && (
-              <div className="flex items-center justify-between mb-3 px-1">
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-mono font-bold text-white/80 tracking-widest uppercase">
-                    PokéDeck · {hw.name}
-                  </span>
-                  <span className="text-[9px] font-mono text-slate-muted">
-                    [{wasmReady && activeCoreId ? CORE_LABELS[activeCoreId].name : preset.shortTitle}]
-                  </span>
-                </div>
-                <div className="flex items-center gap-2">
-                  {activeHardware === 'nds' && (
-                    <select
-                      value={emulator.selectedNdsCore}
-                      onChange={(e) => setNdsCore(e.target.value as 'melonds' | 'desmume2015')}
-                      className="bg-obsidian border border-slate-border rounded px-1.5 py-0.5 text-[9px] font-mono text-slate-muted"
-                    >
-                      <option value="melonds">melonDS</option>
-                      <option value="desmume2015">DeSmuME</option>
-                    </select>
-                  )}
-                  <div className="flex items-center gap-1">
-                    <div className="w-2 h-2 rounded-full animate-pulse-soft" style={{ backgroundColor: wasmReady ? '#10b981' : hw.color }} />
-                    <span className="text-[9px] font-mono" style={{ color: wasmReady ? '#10b981' : hw.color }}>
-                      {wasmReady ? 'CORE' : 'PWR'}
+            {/* Hardware Shell */}
+            <div
+              className={`w-full max-w-[540px] transition-all ${
+                emulator.bezelMode
+                  ? activeHardware === 'switch'
+                    ? 'px-6 sm:px-10 py-4 rounded-3xl'
+                    : 'p-4 sm:p-5 rounded-2xl'
+                  : 'p-1.5 rounded-xl'
+              }`}
+              style={
+                emulator.bezelMode
+                  ? activeHardware === 'switch'
+                    ? {
+                        background: 'linear-gradient(90deg, #00c3e3 0px, #00c3e3 20px, #111722 20px, #111722 calc(100% - 20px), #e60012 calc(100% - 20px), #e60012 100%)',
+                        border: '1px solid #263144',
+                      }
+                    : {
+                        backgroundColor: '#151c28',
+                        border: `1px solid ${hw.color}55`,
+                      }
+                  : { backgroundColor: '#0a0e14', border: '1px solid #263144' }
+              }
+            >
+              {/* Bezel Top Status */}
+              {emulator.bezelMode && (
+                <div className="flex items-center justify-between mb-3 px-1">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-[11px] font-mono font-semibold text-slate-200 uppercase tracking-wider">
+                      {hw.name}
+                    </span>
+                    <span className="text-[11px] font-mono text-slate-muted truncate">
+                      {wasmReady && activeCoreId ? CORE_LABELS[activeCoreId].name : preset.shortTitle}
                     </span>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {/* Screen Container */}
-            <div
-              className="relative bg-black rounded-lg overflow-hidden border border-black/80 shadow-inner flex items-center justify-center"
-              style={{
-                width: isRealRomPlayable ? 480 : demoW,
-                height: isRealRomPlayable ? (activeHardware === 'nds' ? 420 : 320) : demoH,
-                maxWidth: '100%',
-              }}
-            >
-              {/* Real WASM Canvas */}
-              <canvas
-                ref={wasmCanvasRef}
-                className={isRealRomPlayable ? 'block w-full h-full object-contain' : 'hidden'}
-              />
-
-              {/* Fallback Demo Canvas */}
-              {!isRealRomPlayable && (
-                <canvas ref={demoCanvasRef} width={demoW} height={demoH} className="block" />
-              )}
-
-              {/* Loading Overlay */}
-              {wasmLoading && (
-                <div className="absolute inset-0 bg-obsidian/90 flex flex-col items-center justify-center gap-3 z-20">
-                  <div className="w-8 h-8 border-2 border-gba-indigo border-t-white rounded-full animate-spin" />
-                  <p className="text-xs font-mono text-white">Booting RetroArch WASM Core...</p>
-                  <p className="text-[10px] font-mono text-slate-muted">First launch downloads core binary (~2–4 MB)</p>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {activeHardware === 'nds' && (
+                      <select
+                        value={emulator.selectedNdsCore}
+                        onChange={(e) => setNdsCore(e.target.value as 'melonds' | 'desmume2015')}
+                        className="bg-obsidian border border-slate-border rounded px-1.5 py-0.5 text-[10px] font-mono text-slate-muted"
+                      >
+                        <option value="melonds">melonDS</option>
+                        <option value="desmume2015">DeSmuME</option>
+                      </select>
+                    )}
+                    <div className="flex items-center gap-1.5">
+                      <div className="w-2 h-2 rounded-full" style={{ backgroundColor: wasmReady ? '#10b981' : hw.color }} />
+                      <span className="text-[10px] font-mono text-slate-muted">
+                        {wasmReady ? 'LIVE' : 'PWR'}
+                      </span>
+                    </div>
+                  </div>
                 </div>
               )}
 
-              {/* Error Overlay */}
-              {wasmError && (
-                <div className="absolute inset-0 bg-obsidian/95 flex flex-col items-center justify-center p-6 text-center z-20">
-                  <p className="text-sm font-bold text-red-400 mb-1">Core Launch Error</p>
-                  <p className="text-xs font-mono text-slate-muted mb-3">{wasmError}</p>
-                  <button
-                    onClick={() => setLoadedRom(null)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-mid text-xs font-mono text-white border border-slate-border"
-                  >
-                    Return to Demo
-                  </button>
-                </div>
-              )}
+              {/* Responsive Screen Frame */}
+              <div
+                className={`relative w-full bg-black rounded-lg overflow-hidden border border-black flex items-center justify-center ${
+                  isRealRomPlayable
+                    ? activeHardware === 'nds'
+                      ? 'aspect-[8/7]'
+                      : 'aspect-[3/2]'
+                    : 'aspect-[3/2]'
+                }`}
+              >
+                <canvas
+                  ref={wasmCanvasRef}
+                  className={isRealRomPlayable ? 'block w-full h-full object-contain' : 'hidden'}
+                />
+                {!isRealRomPlayable && (
+                  <canvas
+                    ref={demoCanvasRef}
+                    width={demoW}
+                    height={demoH}
+                    className="block w-full h-full object-contain"
+                  />
+                )}
 
-              {/* Drag-Over Overlay */}
-              {dragOver && (
-                <div className="absolute inset-0 bg-gba-indigo/25 backdrop-blur-xs flex flex-col items-center justify-center z-30 border-2 border-dashed border-gba-indigo">
-                  <Upload className="w-8 h-8 text-white mb-2" />
-                  <p className="text-xs font-mono font-bold text-white">Drop ROM to Boot Core</p>
-                </div>
-              )}
-
-              {emulator.lcdGrid && <div className="absolute inset-0 lcd-grid z-10" />}
-              {emulator.scanlines && <div className="absolute inset-0 scanlines z-10" />}
-            </div>
-
-            {/* Demo Dual Screen Touch Panel (NDS / 3DS) */}
-            {!isRealRomPlayable && isDualScreen && emulator.touchScreenVisible && (
-              <div className="mt-3">
-                {emulator.bezelMode && (
-                  <div className="h-2.5 my-2 rounded-full bg-gradient-to-b from-black/60 via-slate-mid to-black/60 border-y border-slate-border/50 flex items-center justify-center">
-                    <div className="w-12 h-0.5 rounded bg-slate-muted/30" />
+                {wasmLoading && (
+                  <div className="absolute inset-0 bg-obsidian/90 flex flex-col items-center justify-center gap-2 z-20 p-4 text-center">
+                    <div className="w-7 h-7 border-2 border-gba-indigo border-t-white rounded-full animate-spin" />
+                    <p className="text-xs font-medium text-white">Booting RetroArch WASM Core...</p>
+                    <p className="text-[11px] text-slate-muted">Downloading core binary on first launch</p>
                   </div>
                 )}
-                <div className="rounded-lg bg-slate-950 border border-slate-border p-3" style={{ width: demoW }}>
-                  <div className="flex items-center justify-between mb-2">
-                    <span className="text-[10px] font-mono text-slate-muted uppercase tracking-wider">
-                      {activeHardware === 'nds' ? 'Pokétch · Bottom Touch Screen' : '3DS Touch Display'}
-                    </span>
-                    <span className="text-[10px] font-mono text-emerald-accent">
-                      Lv{game.level} · {game.caughtCount} Caught · {game.steps} Steps
-                    </span>
+
+                {wasmError && (
+                  <div className="absolute inset-0 bg-obsidian/95 flex flex-col items-center justify-center p-6 text-center z-20">
+                    <p className="text-sm font-semibold text-red-400 mb-1">Core Launch Error</p>
+                    <p className="text-xs text-slate-muted mb-3">{wasmError}</p>
+                    <button
+                      onClick={() => setLoadedRom(null)}
+                      className="px-3 py-1.5 rounded-lg bg-slate-mid text-xs font-medium text-white border border-slate-border"
+                    >
+                      Return to Demo
+                    </button>
                   </div>
-                  {game.inBattle ? (
-                    <div className="grid grid-cols-2 gap-2">
-                      <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 0 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-red-600/20 border border-red-500/40 text-red-300 font-mono text-xs font-bold">⚔ FIGHT</button>
-                      <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 1 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 font-mono text-xs font-bold">◉ CATCH</button>
-                      <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 2 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 font-mono text-xs font-bold">♥ HEAL</button>
-                      <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 3 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-slate-muted font-mono text-xs font-bold">🏃 RUN</button>
-                    </div>
-                  ) : (
-                    <div className="grid grid-cols-3 gap-2">
-                      <button onClick={() => handleDemoInput('cancel')} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-xs font-mono text-white">Menu</button>
-                      <button onClick={() => handleSaveSlot(1)} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-xs font-mono text-emerald-accent">Quick Save</button>
-                      <button onClick={handleRestart} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-xs font-mono text-amber-accent">Reset</button>
+                )}
+
+                {dragOver && (
+                  <div className="absolute inset-0 bg-gba-indigo/25 backdrop-blur-xs flex flex-col items-center justify-center z-30 border-2 border-dashed border-gba-indigo">
+                    <Upload className="w-8 h-8 text-white mb-2" />
+                    <p className="text-xs font-semibold text-white">Drop ROM to Boot Core</p>
+                  </div>
+                )}
+
+                {emulator.lcdGrid && <div className="absolute inset-0 lcd-grid z-10" />}
+                {emulator.scanlines && <div className="absolute inset-0 scanlines z-10" />}
+              </div>
+
+              {/* Dual Screen Touch Panel (NDS / 3DS Demo) */}
+              {!isRealRomPlayable && isDualScreen && emulator.touchScreenVisible && (
+                <div className="mt-3">
+                  {emulator.bezelMode && (
+                    <div className="h-2 my-2 rounded-full bg-obsidian border-y border-slate-border/60 flex items-center justify-center">
+                      <div className="w-10 h-0.5 rounded bg-slate-border" />
                     </div>
                   )}
+                  <div className="w-full rounded-lg bg-obsidian border border-slate-border p-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-[11px] font-medium text-slate-muted">
+                        {activeHardware === 'nds' ? 'Pokétch Touch Display' : '3DS Touch Display'}
+                      </span>
+                      <span className="text-[11px] font-mono text-emerald-accent">
+                        Lv{game.level} · {game.caughtCount} Caught
+                      </span>
+                    </div>
+                    {game.inBattle ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                        <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 0 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-red-600/20 border border-red-500/40 text-red-300 text-xs font-semibold">FIGHT</button>
+                        <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 1 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-amber-600/20 border border-amber-500/40 text-amber-300 text-xs font-semibold">CATCH</button>
+                        <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 2 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 text-xs font-semibold">HEAL</button>
+                        <button onClick={() => { setGame((p) => ({ ...p, menuIndex: 3 })); handleDemoInput('confirm'); }} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-slate-muted text-xs font-semibold">RUN</button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-3 gap-2">
+                        <button onClick={() => handleDemoInput('cancel')} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-xs font-medium text-white">Menu</button>
+                        <button onClick={() => handleSaveSlot(1)} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-xs font-medium text-emerald-accent">Quick Save</button>
+                        <button onClick={handleRestart} className="py-2 rounded-lg bg-slate-mid border border-slate-border text-xs font-medium text-amber-accent">Reset</button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
-            {/* Bezel Footer */}
-            {emulator.bezelMode && (
-              <div className="mt-3 flex items-center justify-between px-1">
-                <span className="text-[9px] font-mono text-slate-muted/60 tracking-[0.2em] uppercase">
-                  {wasmReady ? `${loadedRom?.file.name}` : `${preset.starterName} · Lv${game.level}`}
-                </span>
-                <span className="text-[9px] font-mono text-slate-muted/60">
-                  {emulator.speed}x · {emulator.isPlaying ? '60 FPS' : 'PAUSED'}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Right Column: Instant Save Slots + SRAM + Virtual Pad */}
-        <div className="space-y-4">
-          {/* Save States (Slots 1-4) & Battery SRAM */}
-          <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border">
-            <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono uppercase tracking-wider text-slate-muted">Save States & SRAM</span>
-              {wasmReady && (
-                <button
-                  onClick={handleExportSram}
-                  className="flex items-center gap-1 text-[10px] font-mono px-2 py-1 rounded bg-emerald-accent/15 text-emerald-accent border border-emerald-accent/30 hover:bg-emerald-accent/25"
-                >
-                  <Download className="w-3 h-3" /> .sav
-                </button>
+              {/* Bezel Bottom Info */}
+              {emulator.bezelMode && (
+                <div className="mt-3 flex items-center justify-between px-1 text-[11px] font-mono text-slate-muted">
+                  <span className="truncate">
+                    {wasmReady ? loadedRom?.file.name : `${preset.starterName} · Lv${game.level}`}
+                  </span>
+                  <span className="shrink-0">
+                    {emulator.speed}x · {emulator.isPlaying ? '60 FPS' : 'PAUSED'}
+                  </span>
+                </div>
               )}
             </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              {[1, 2, 3, 4].map((slotIdx) => {
-                const st = wasmStates[slotIdx];
-                return (
-                  <div key={slotIdx} className="p-2 rounded-xl bg-obsidian border border-slate-border">
-                    <div className="flex items-center justify-between mb-1.5">
-                      <span className="text-[10px] font-mono font-bold text-white">Slot {slotIdx}</span>
-                      {st && <span className="text-[9px] font-mono text-emerald-accent">Saved</span>}
-                    </div>
-                    {st?.thumbnailUrl && (
-                      <img src={st.thumbnailUrl} alt={`Slot ${slotIdx}`} className="w-full h-12 object-cover rounded mb-1.5 border border-slate-border" />
-                    )}
-                    <div className="flex gap-1">
-                      <button
-                        onClick={() => handleSaveSlot(slotIdx)}
-                        className="flex-1 py-1 rounded bg-slate-mid hover:bg-slate-border text-[10px] font-mono text-white flex items-center justify-center gap-1"
-                      >
-                        <Save className="w-2.5 h-2.5" /> Save
-                      </button>
-                      <button
-                        onClick={() => handleLoadSlot(slotIdx)}
-                        disabled={!st || !wasmReady}
-                        className="flex-1 py-1 rounded bg-gba-indigo/20 hover:bg-gba-indigo/30 disabled:opacity-30 text-[10px] font-mono text-gba-indigo"
-                      >
-                        Load
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            {!wasmReady && (
-              <div className="mt-3 pt-3 border-t border-slate-border/60">
-                <div className="flex items-center justify-between text-[10px] font-mono mb-1">
-                  <span className="text-slate-muted flex items-center gap-1"><Heart className="w-3 h-3 text-red-400" /> {preset.starterName} HP</span>
-                  <span className="text-white">{game.battleHp.player}/100</span>
-                </div>
-                <div className="h-1.5 rounded-full bg-slate-mid overflow-hidden">
-                  <div
-                    className="h-full transition-all duration-200"
-                    style={{
-                      width: `${game.battleHp.player}%`,
-                      backgroundColor: game.battleHp.player > 50 ? '#10b981' : game.battleHp.player > 20 ? '#f59e0b' : '#ef4444',
-                    }}
-                  />
-                </div>
-              </div>
-            )}
           </div>
 
-          {/* Tactile Virtual Controller (Works for BOTH Real WASM Core & Demo!) */}
+          {/* Preset Cartridge Strip (Clean horizontal rail below stage) */}
+          {!loadedRom && (
+            <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border">
+              <div className="flex items-center justify-between mb-3">
+                <span className="text-xs font-semibold text-white flex items-center gap-2">
+                  <Disc className="w-4 h-4 text-gba-indigo" />
+                  Built-in Editions
+                </span>
+                <span className="text-[11px] font-mono text-slate-muted">{PRESET_GAMES.length} Presets</span>
+              </div>
+              <div className="flex gap-2.5 overflow-x-auto pb-1">
+                {PRESET_GAMES.map((g) => {
+                  const active = g.id === preset.id;
+                  return (
+                    <button
+                      key={g.id}
+                      onClick={() => selectPresetGame(g.id)}
+                      className={`shrink-0 w-32 text-left p-2.5 rounded-xl border transition-colors ${
+                        active
+                          ? 'bg-slate-mid border-white/30'
+                          : 'bg-obsidian/70 border-slate-border hover:border-slate-muted hover:bg-slate-mid/50'
+                      }`}
+                      style={active ? { borderColor: g.accentColor } : undefined}
+                    >
+                      <div className="flex items-center justify-between mb-1">
+                        <span
+                          className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded uppercase"
+                          style={{ backgroundColor: g.accentColor + '22', color: g.accentColor }}
+                        >
+                          {g.hardware}
+                        </span>
+                        {g.popular && <Sparkles className="w-3 h-3 text-amber-accent" />}
+                      </div>
+                      <p className="text-xs font-semibold text-white truncate">{g.shortTitle}</p>
+                      <p className="text-[10px] font-mono text-slate-muted">Gen {g.generation}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Right Dock: Virtual Pad + Save States */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-1 gap-4">
+          {/* Virtual Controller */}
           <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border select-none">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-mono uppercase tracking-wider text-slate-muted">Virtual Pad</span>
-              <span className="text-[10px] font-mono text-slate-muted">Arrows / Z / X</span>
+              <span className="text-xs font-semibold text-white">Handheld Controls</span>
+              <span className="text-[11px] font-mono text-slate-muted">Arrows · Z · X</span>
             </div>
 
             <div className="flex items-center justify-between gap-4">
-              {/* D-Pad */}
               <div className="relative w-28 h-28 shrink-0">
                 <DPadBtn dir="up" onDown={() => handleButtonDown('up')} onUp={() => handleButtonUp('up')} />
                 <DPadBtn dir="down" onDown={() => handleButtonDown('down')} onUp={() => handleButtonUp('down')} />
@@ -1172,14 +1078,13 @@ export function EmulatorView() {
                 </div>
               </div>
 
-              {/* L/R + A/B */}
               <div className="flex flex-col items-end gap-4">
                 <div className="flex gap-2">
                   <button
                     onPointerDown={() => handleButtonDown('l')}
                     onPointerUp={() => handleButtonUp('l')}
                     onPointerLeave={() => handleButtonUp('l')}
-                    className="px-3 py-1 rounded bg-slate-mid border border-slate-border text-[11px] font-mono text-slate-muted hover:text-white active:scale-95 transition-all"
+                    className="px-3.5 py-1.5 rounded-md bg-slate-mid border border-slate-border text-xs font-mono text-slate-muted hover:text-white active:scale-95 transition-transform"
                   >
                     L
                   </button>
@@ -1187,7 +1092,7 @@ export function EmulatorView() {
                     onPointerDown={() => handleButtonDown('r')}
                     onPointerUp={() => handleButtonUp('r')}
                     onPointerLeave={() => handleButtonUp('r')}
-                    className="px-3 py-1 rounded bg-slate-mid border border-slate-border text-[11px] font-mono text-slate-muted hover:text-white active:scale-95 transition-all"
+                    className="px-3.5 py-1.5 rounded-md bg-slate-mid border border-slate-border text-xs font-mono text-slate-muted hover:text-white active:scale-95 transition-transform"
                   >
                     R
                   </button>
@@ -1198,7 +1103,7 @@ export function EmulatorView() {
                     onPointerDown={() => handleButtonDown('b')}
                     onPointerUp={() => handleButtonUp('b')}
                     onPointerLeave={() => handleButtonUp('b')}
-                    className="w-11 h-11 rounded-full bg-gradient-to-br from-red-600 to-red-800 text-white font-bold text-sm shadow-lg hover:scale-105 active:scale-95 transition-transform border border-red-400/30"
+                    className="w-11 h-11 rounded-full bg-red-600 hover:bg-red-500 text-white font-bold text-sm active:scale-95 transition-transform border border-red-400/40"
                   >
                     B
                   </button>
@@ -1206,7 +1111,7 @@ export function EmulatorView() {
                     onPointerDown={() => handleButtonDown('a')}
                     onPointerUp={() => handleButtonUp('a')}
                     onPointerLeave={() => handleButtonUp('a')}
-                    className="w-11 h-11 rounded-full bg-gradient-to-br from-emerald-500 to-emerald-700 text-white font-bold text-sm shadow-lg hover:scale-105 active:scale-95 transition-transform border border-emerald-400/30 -mt-3"
+                    className="w-11 h-11 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm active:scale-95 transition-transform border border-emerald-400/40 -mt-3"
                   >
                     A
                   </button>
@@ -1214,8 +1119,7 @@ export function EmulatorView() {
               </div>
             </div>
 
-            {/* Start / Select */}
-            <div className="mt-4 flex items-center justify-center gap-4">
+            <div className="mt-4 flex items-center justify-center gap-3">
               <button
                 onPointerDown={() => handleButtonDown('select')}
                 onPointerUp={() => handleButtonUp('select')}
@@ -1233,13 +1137,73 @@ export function EmulatorView() {
                 START
               </button>
             </div>
+          </div>
 
-            <div className="mt-3 pt-3 border-t border-slate-border/60 text-[10px] font-mono text-slate-muted">
-              <p className="flex items-center gap-1.5">
-                <Shield className="w-3 h-3 text-gba-indigo shrink-0" />
-                {wasmReady ? 'Controls routed directly to Libretro core' : 'Load a .gba/.gb/.gbc/.nds ROM for full mGBA/Gambatte/melonDS'}
-              </p>
+          {/* Save States & SRAM */}
+          <div className="p-4 rounded-2xl bg-slate-dark border border-slate-border">
+            <div className="flex items-center justify-between mb-3">
+              <span className="text-xs font-semibold text-white">Save States & SRAM</span>
+              {wasmReady && (
+                <button
+                  onClick={handleExportSram}
+                  className="flex items-center gap-1 text-[11px] font-mono px-2.5 py-1 rounded-md bg-emerald-accent/15 text-emerald-accent border border-emerald-accent/30 hover:bg-emerald-accent/25"
+                >
+                  <Download className="w-3 h-3" /> .sav
+                </button>
+              )}
             </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              {[1, 2, 3, 4].map((slotIdx) => {
+                const st = wasmStates[slotIdx];
+                return (
+                  <div key={slotIdx} className="p-2.5 rounded-xl bg-obsidian border border-slate-border">
+                    <div className="flex items-center justify-between mb-1.5">
+                      <span className="text-[11px] font-mono font-semibold text-white">Slot {slotIdx}</span>
+                      {st && <span className="text-[10px] font-mono text-emerald-accent">Saved</span>}
+                    </div>
+                    {st?.thumbnailUrl && (
+                      <img src={st.thumbnailUrl} alt={`Slot ${slotIdx}`} className="w-full h-12 object-cover rounded mb-1.5 border border-slate-border" />
+                    )}
+                    <div className="flex gap-1.5">
+                      <button
+                        onClick={() => handleSaveSlot(slotIdx)}
+                        className="flex-1 py-1 rounded-md bg-slate-mid hover:bg-slate-border text-[11px] font-medium text-white flex items-center justify-center gap-1"
+                      >
+                        <Save className="w-3 h-3" /> Save
+                      </button>
+                      <button
+                        onClick={() => handleLoadSlot(slotIdx)}
+                        disabled={!st || !wasmReady}
+                        className="flex-1 py-1 rounded-md bg-gba-indigo/20 hover:bg-gba-indigo/30 disabled:opacity-30 text-[11px] font-medium text-gba-indigo"
+                      >
+                        Load
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {!wasmReady && (
+              <div className="mt-3 pt-3 border-t border-slate-border">
+                <div className="flex items-center justify-between text-[11px] font-mono mb-1.5">
+                  <span className="text-slate-muted flex items-center gap-1.5">
+                    <Heart className="w-3.5 h-3.5 text-red-400" /> {preset.starterName}
+                  </span>
+                  <span className="text-white">{game.battleHp.player}/100 HP</span>
+                </div>
+                <div className="h-1.5 rounded-full bg-slate-mid overflow-hidden">
+                  <div
+                    className="h-full transition-all duration-200"
+                    style={{
+                      width: `${game.battleHp.player}%`,
+                      backgroundColor: game.battleHp.player > 50 ? '#10b981' : game.battleHp.player > 20 ? '#f59e0b' : '#ef4444',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -1253,14 +1217,14 @@ function CtrlBtn({ icon: Icon, label, active, onClick }: { icon: typeof Monitor;
   return (
     <button
       onClick={onClick}
-      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[11px] font-mono transition-all ${
+      className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors ${
         active
-          ? 'bg-slate-mid text-white border border-slate-border shadow-sm'
-          : 'text-slate-muted hover:text-white hover:bg-slate-mid/50'
+          ? 'bg-slate-mid text-white border border-slate-border'
+          : 'text-slate-muted hover:text-white hover:bg-slate-mid/50 border border-transparent'
       }`}
     >
       <Icon className="w-3.5 h-3.5" />
-      {label}
+      <span>{label}</span>
     </button>
   );
 }
@@ -1279,6 +1243,7 @@ function DPadBtn({ dir, onDown, onUp }: { dir: 'up' | 'down' | 'left' | 'right';
       onPointerDown={onDown}
       onPointerUp={onUp}
       onPointerLeave={onUp}
+      aria-label={`D-Pad ${dir}`}
       className={`absolute ${positions[dir]} ${isVertical ? 'w-9 h-10' : 'w-10 h-9'} bg-slate-mid rounded border border-slate-border hover:bg-slate-border active:bg-slate-muted/30 transition-colors flex items-center justify-center`}
     >
       <span className="text-slate-muted text-xs">

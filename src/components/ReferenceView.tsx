@@ -45,12 +45,12 @@ export function ReferenceView() {
   const generations = [...new Set(POKEMON_GAMES.map((g) => g.generation))].sort();
 
   return (
-    <div className="p-6 animate-slide-in">
-      <h2 className="text-xl font-bold text-white flex items-center gap-2 mb-1">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <h2 className="text-xl font-bold text-white flex items-center gap-2 mb-1 tracking-tight">
         <BookOpen className="w-5 h-5" style={{ color: hw.color }} />
         Pokémon ROM & Format Reference
       </h2>
-      <p className="text-xs text-slate-muted font-mono mb-6">
+      <p className="text-xs text-slate-muted mb-6">
         Comprehensive reference for every Pokémon ROM format, save type, patch format, and archive
       </p>
 

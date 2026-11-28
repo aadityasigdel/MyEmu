@@ -62,12 +62,12 @@ export function SaveManagerView() {
   }, [addSaveSlot, loadedRom]);
 
   return (
-    <div className="p-6 animate-slide-in max-w-4xl">
-      <h2 className="text-xl font-bold text-white flex items-center gap-2 mb-1">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <h2 className="text-xl font-bold text-white flex items-center gap-2 mb-1 tracking-tight">
         <Save className="w-5 h-5" style={{ color: hw.color }} />
         Save & State Manager
       </h2>
-      <p className="text-xs text-slate-muted font-mono mb-6">
+      <p className="text-xs text-slate-muted mb-6">
         Import/export battery saves (.sav/.srm) and save states. Manage your save slots.
       </p>
 

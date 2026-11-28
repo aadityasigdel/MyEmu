@@ -53,13 +53,13 @@ export function PatcherView() {
   };
 
   return (
-    <div className="p-6 animate-slide-in max-w-4xl">
-      <h2 className="text-xl font-bold text-white flex items-center gap-2 mb-1">
+    <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <h2 className="text-xl font-bold text-white flex items-center gap-2 mb-1 tracking-tight">
         <Wrench className="w-5 h-5" style={{ color: hw.color }} />
         ROM Patcher
       </h2>
-      <p className="text-xs text-slate-muted font-mono mb-6">
-        Apply IPS patches to ROM files in-browser. BPS, UPS, and xdelta reference info below.
+      <p className="text-xs text-slate-muted mb-6">
+        Apply IPS patches to ROM files in-browser. BPS, UPS, and xdelta format details below.
       </p>
 
       {/* File inputs */}
